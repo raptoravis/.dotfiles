@@ -18,7 +18,12 @@ if ($resolved -notmatch '^https://opencode\.ai/files/bin/(2\.[0-9]+\.[0-9]+)/ope
 }
 $latest = $Matches[1]
 if ($Matches[2] -ne $arch) { throw 'OpenCode download architecture mismatch' }
-$installed = if (Test-Path -LiteralPath $exe) { (& $exe --version 2>$null | Select-Object -First 1) } else { $null }
+function ConvertTo-OpenCodeVersion ($Output) {
+    # Capture all native output before inspecting it so the process has exited.
+    $line = @($Output) | Select-Object -First 1
+    ([string]$line).Trim() -replace '^(?:opencode\s+)?v?', ''
+}
+$installed = if (Test-Path -LiteralPath $exe) { ConvertTo-OpenCodeVersion @(& $exe --version 2>$null) } else { $null }
 $ready = $installed -and $LASTEXITCODE -eq 0 -and ([string]$installed).Trim() -eq $latest
 $staging = Join-Path ([IO.Path]::GetTempPath()) ('opencode-install-' + [guid]::NewGuid())
 try {
@@ -35,7 +40,7 @@ try {
         $candidates = @(Get-ChildItem -LiteralPath (Join-Path $staging 'expanded') -Filter opencode.exe -Recurse -File)
         if ($candidates.Count -ne 1) { throw 'Archive must contain exactly one opencode.exe' }
         $candidate = $candidates[0].FullName
-        $version = (& $candidate --version | Select-Object -First 1)
+        $version = ConvertTo-OpenCodeVersion @(& $candidate --version)
         if ($LASTEXITCODE -ne 0 -or ([string]$version).Trim() -ne $latest) {
             throw 'Downloaded OpenCode executable version validation failed'
         }
@@ -73,6 +78,19 @@ try {
         if (-not $resolvedStaging.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase)) {
             throw 'OpenCode staging directory escaped the temporary root'
         }
-        Remove-Item -LiteralPath $resolvedStaging -Recurse -Force
+        for ($attempt = 0; $attempt -lt 3; $attempt++) {
+            try {
+                Remove-Item -LiteralPath $resolvedStaging -Recurse -Force -ErrorAction Stop
+                break
+            } catch {
+                if ($attempt -lt 2) {
+                    Start-Sleep -Milliseconds 500
+                } else {
+                    # Cleanup must not replace an installation failure or turn
+                    # an otherwise successful installation into a failure.
+                    Write-Warning "OpenCode temporary cleanup failed at ${resolvedStaging}: $_" -WarningAction Continue
+                }
+            }
+        }
     }
 }

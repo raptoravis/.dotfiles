@@ -494,8 +494,8 @@ if command -v npm >/dev/null 2>&1; then
   legacy_grok="$(npm root -g 2>/dev/null)/@xai-official/grok"
   if [ -d "$legacy_grok" ]; then npm uninstall -g @xai-official/grok || warn "  Grok migration failed"; fi
   if [ ! -d "$legacy_grok" ]; then
-    (set -o pipefail; curl -fsSL https://x.ai/cli/install.sh | bash) || warn "  Grok Build install failed"
-    export PATH="$HOME/.grok/bin:$HOME/.local/bin:$PATH"
+    bash "$DOTFILES_DIR/common/scripts/install-grok-native.sh" || warn "  Grok Build install failed"
+    export PATH="${GROK_BIN_DIR:-$HOME/.grok/bin}:$HOME/.local/bin:$PATH"
   fi
   # DeepSeek Harness — official DeepSeek native agent framework. bin: `dsh`,
   # profile/state under ${DSH_HOME:-~/.dsh}/profiles. Node ^22.19 || >=24.
@@ -679,86 +679,69 @@ fi
 #     (derived from .codex-plugin/plugin.json).
 # ---------------------------------------------------------------------------
 # Claude Code — `claude plugin` CLI (declarative settings.json is the fallback).
-if command -v claude >/dev/null 2>&1; then
-  log "Installing/updating yunxing Claude Code plugin (marketplace: yunxing)"
-  claude plugin marketplace add raptoravis/yunxing >/dev/null 2>&1 \
-    || warn "  claude marketplace add failed (may already be registered)"
-  # `install` is idempotent and won't pull newer code, so force a marketplace
-  # refresh + `update` to pick up the latest yunxing on every re-run.
-  claude plugin marketplace update yunxing >/dev/null 2>&1 \
-    || warn "  claude marketplace update failed"
-  if claude plugin list 2>/dev/null | grep -q 'yunxing@yunxing'; then
-    claude plugin update yunxing@yunxing >/dev/null 2>&1 \
-      || warn "  claude plugin update failed"
-  else
-    claude plugin install yunxing@yunxing >/dev/null 2>&1 \
-      || warn "  claude plugin install failed (may already be enabled)"
+# Compare user plugin versions after a successful catalog refresh.
+plugin_state() { node "$DOTFILES_DIR/common/scripts/plugin-install-state.mjs" "$@"; }
+claude_plugin_install_or_update() {
+  local name="$1" repo="$2" catalogs state version inventory
+  catalogs="$(claude plugin marketplace list --json)" || { warn "  Claude catalog query failed; skipping $name"; return 0; }
+  state="$(printf '%s' "$catalogs" | plugin_state marketplace "$name")" || return 0
+  if [ "$state" = missing ]; then
+    claude plugin marketplace add "$repo" || { warn "  Claude catalog add failed; skipping $name"; return 0; }
   fi
-else
-  warn "claude CLI not on PATH -- falling back to settings.json declaration (re-run after claude is installed)"
+  claude plugin marketplace update "$name" || { warn "  Claude catalog refresh failed; skipping $name"; return 0; }
+  catalogs="$(claude plugin marketplace list --json)" || return 0
+  version="$(printf '%s' "$catalogs" | plugin_state claude-version "$name")" || return 0
+  inventory="$(claude plugin list --json)" || { warn "  Claude inventory failed; skipping $name"; return 0; }
+  state="$(printf '%s' "$inventory" | plugin_state claude "$name" "$version")" || return 0
+  case "$state" in
+    current) log "  $name Claude plugin already current ($version)" ;;
+    missing) claude plugin install "$name@$name" --scope user || warn "  Claude plugin install $name failed" ;;
+    stale) claude plugin update "$name@$name" --scope user || warn "  Claude plugin update $name failed" ;;
+  esac
+}
+if command -v claude >/dev/null 2>&1; then
+  claude_plugin_install_or_update yunxing raptoravis/yunxing
 fi
 
 # Ensure a local yunxing checkout is up to date — it's the version reference for
 # the Codex "reinstall only on a new version" check, and the source for the
 # agent skills links below.
 YUNXING_SRC="${XDG_DATA_HOME:-$HOME/.local/share}/yunxing"
+yunxing_fresh=0
 if command -v git >/dev/null 2>&1; then
   if [ -d "$YUNXING_SRC/.git" ]; then
     log "Updating yunxing checkout"
-    if ! git -C "$YUNXING_SRC" pull --ff-only --quiet 2>/dev/null; then
-      warn "  yunxing pull failed — re-cloning"
-      rm -rf "$YUNXING_SRC"
+    if git -C "$YUNXING_SRC" pull --ff-only --quiet; then
+      yunxing_fresh=1
+    else
+      warn "  yunxing pull failed; preserving checkout and skipping freshness-dependent changes"
     fi
   fi
   if [ ! -d "$YUNXING_SRC/.git" ]; then
     log "Cloning yunxing checkout"
     mkdir -p "$(dirname "$YUNXING_SRC")"
     git clone --depth=1 --quiet https://github.com/raptoravis/yunxing.git "$YUNXING_SRC" \
-      || warn "  yunxing clone failed"
+      && yunxing_fresh=1 || warn "  yunxing clone failed"
   fi
 else
   warn "git not on PATH -- skipping yunxing checkout (agent skills + Codex version check)"
 fi
 
 if command -v codex >/dev/null 2>&1; then
-  # Reinstall the Codex plugin only when yunxing has a new version: compare the
-  # installed version (codex plugin list) against the checkout's plugin.json.
-  new_ver="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$YUNXING_SRC/.codex-plugin/plugin.json" 2>/dev/null | head -1)"
-  installed_ver="$(codex plugin list 2>/dev/null | awk '/^yunxing@yunxing[[:space:]]/{for(i=1;i<=NF;i++) if($i ~ /^[0-9]+(\.[0-9]+)+$/) {print $i; exit}}')"
-
-  if [ -z "$new_ver" ]; then
-    warn "  could not resolve yunxing version; skipping Codex plugin install"
-  elif [ -n "$installed_ver" ] && [ "$installed_ver" = "$new_ver" ]; then
-    log "  yunxing Codex plugin already up to date ($installed_ver)"
+  if [ "$yunxing_fresh" -eq 1 ] && codex_inventory="$(codex plugin list --json)"; then
+    codex_state="$(printf '%s' "$codex_inventory" | plugin_state codex "$YUNXING_SRC/.codex-plugin/plugin.json")" || codex_state=unknown
+    case "$codex_state" in
+      current) log "  yunxing Codex plugin already current" ;;
+      missing|stale)
+        if codex plugin marketplace add raptoravis/yunxing && codex plugin marketplace upgrade yunxing; then
+          codex plugin add yunxing@yunxing || warn "  codex plugin add failed"
+        else
+          warn "  Codex marketplace prerequisite failed; skipping plugin add"
+        fi ;;
+    esac
   else
-    if [ -n "$installed_ver" ]; then
-      log "Updating yunxing Codex plugin ($installed_ver -> $new_ver)"
-    else
-      log "Installing yunxing Codex plugin (marketplace: yunxing)"
-    fi
-    codex plugin marketplace add raptoravis/yunxing >/dev/null 2>&1 \
-      || warn "  codex marketplace add failed"
-    # `add` is idempotent and won't pull newer code, so refresh the marketplace
-    # snapshot first — otherwise `plugin add` installs a stale version.
-    codex plugin marketplace upgrade yunxing >/dev/null 2>&1 \
-      || warn "  codex marketplace upgrade failed"
-
-    # `plugin add` can fail with "Access denied" while codex is running (it holds
-    # its plugin cache/state files open). Capture stderr to tell that case apart
-    # from a real error.
-    codex_err="$(codex plugin add yunxing@yunxing 2>&1)"
-    if [ $? -ne 0 ]; then
-      if printf '%s' "$codex_err" | grep -qi 'Access denied'; then
-        warn "  codex plugin add failed: codex is running (close codex, then re-run)"
-      elif [ -n "$codex_err" ]; then
-        warn "  codex plugin add failed: $codex_err"
-      else
-        warn "  codex plugin add failed"
-      fi
-    fi
+    warn "  Codex inventory or fresh yunxing metadata unavailable; skipping plugin changes"
   fi
-else
-  warn "codex CLI not on PATH -- skipping Codex plugin install (re-run after codex is installed)"
 fi
 
 # OpenCode — native plugin module (one-step; no marketplace concept).
@@ -769,34 +752,12 @@ if command -v opencode >/dev/null 2>&1; then
   if [[ "$opencode_version" =~ ([0-9]+)\. ]]; then opencode_major="${BASH_REMATCH[1]}"; fi
 fi
 if (( opencode_major >= 2 )); then
-  # Remove opencode v1's singular `plugin` key and stale yunxing package specs.
-  # OpenCode v2 uses `plugins`; the tracked main branch updates automatically.
-  OC_CFG="$HOME/.config/opencode/opencode.json"
-  if [ -f "$OC_CFG" ] && command -v node >/dev/null 2>&1; then
-    OC_CFG="$OC_CFG" node -e '
-      const fs=require("fs");
-      let c; try{ c=JSON.parse(fs.readFileSync(process.env.OC_CFG,"utf8")); }catch(e){ process.exit(0); }
-      if(!c || typeof c!=="object") process.exit(0);
-      let changed=false;
-      if(Object.prototype.hasOwnProperty.call(c,"plugin")){ delete c.plugin; changed=true; }
-      if(Array.isArray(c.plugins)){
-        const target="github:raptoravis/yunxing#main";
-        const next=[...new Set(c.plugins.filter(s=>!(typeof s==="string"&&(s.startsWith("yunxing")||s.includes("raptoravis/yunxing"))&&s!==target)))];
-        if(next.length!==c.plugins.length){ c.plugins=next; changed=true; }
-      }
-      if(changed){ fs.writeFileSync(process.env.OC_CFG, JSON.stringify(c,null,2)+"\n"); console.error("==> cleaned legacy/pinned opencode plugin entries"); }
-    ' || warn "  failed to clean legacy opencode plugin entries"
-  fi
-  log "Installing yunxing OpenCode plugin"
-  # A branch-qualified Git spec is supported by v2 and follows main for updates.
-  # Capture stderr so a transient failure (e.g. git fetch/network) is visible.
-  oc_err="$(opencode plugin add "github:raptoravis/yunxing#main" 2>&1)"
-  if [ $? -ne 0 ]; then
-    if [ -n "$oc_err" ]; then
-      warn "  opencode plugin add failed: $oc_err"
-    else
-      warn "  opencode plugin add failed"
-    fi
+  # Runtime follows main; only add a missing spec after valid config cleanup.
+  oc_state="$(plugin_state opencode "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.json")" || oc_state=unknown
+  if [ "$oc_state" = missing ]; then
+    opencode plugin add "github:raptoravis/yunxing#main" || warn "  opencode plugin add failed"
+  elif [ "$oc_state" = current ]; then
+    log "  yunxing OpenCode branch spec already configured"
   fi
 elif [ -n "$opencode_version" ]; then
   warn "OpenCode v2 is required for yunxing; found $opencode_version (finish the CLI migration, then re-run)"
@@ -807,20 +768,7 @@ fi
 # claude-hud — Claude Code HUD plugin (jarrodwatts/claude-hud). Marketplace name
 # "claude-hud", plugin selector "claude-hud@claude-hud"; same install shape as yunxing.
 if command -v claude >/dev/null 2>&1; then
-  log "Installing claude-hud Claude Code plugin (marketplace: claude-hud)"
-  claude plugin marketplace add jarrodwatts/claude-hud >/dev/null 2>&1 \
-    || warn "  claude marketplace add claude-hud failed (may already be registered)"
-  claude plugin marketplace update claude-hud >/dev/null 2>&1 \
-    || warn "  claude marketplace update claude-hud failed"
-  if claude plugin list 2>/dev/null | grep -q 'claude-hud@claude-hud'; then
-    claude plugin update claude-hud@claude-hud >/dev/null 2>&1 \
-      || warn "  claude plugin update claude-hud failed"
-  else
-    claude plugin install claude-hud@claude-hud >/dev/null 2>&1 \
-      || warn "  claude plugin install claude-hud failed (may already be enabled)"
-  fi
-else
-  warn "claude CLI not on PATH -- skipping claude-hud (re-run after claude is installed)"
+  claude_plugin_install_or_update claude-hud jarrodwatts/claude-hud
 fi
 
 # Apply local policy after plugin setup, which may generate global instructions.
@@ -1012,37 +960,42 @@ dsh_plugin_failure_reason() {
 # (updates available) as a plugin-command failure. Git specs are checked too.
 dsh_plugins_install_or_update() {
   local profile="$1" dsh_command="$2" home="${DSH_HOME:-$HOME/.dsh}"
-  local list_output spec name output outdated_output check_ok=1 changed=0
+  local list_output spec name output outdated_output outdated_status outdated_names check_ok=1 changed=0
   local -a installed_names=()
   shift 2
 
-  list_output="$("$dsh_command" plugin --profile "$profile" list 2>/dev/null || true)"
+  if ! list_output="$("$dsh_command" plugin --profile "$profile" list --json)"; then
+    warn "  dsh inventory failed on $profile; skipping profile"; return 0
+  fi
+  list_output="$(printf '%s' "$list_output" | plugin_state dsh-list)" || return 0
   for spec in "$@"; do
     name="$(dsh_plugin_name "$spec")"
-    if printf '%s\n' "$list_output" | grep -qF "$name@"; then
+    if printf '%s\n' "$list_output" | grep -qE "^$name@"; then
       installed_names+=("$name")
     fi
   done
 
   outdated_output='{}'
   if [ "${#installed_names[@]}" -gt 0 ]; then
-    outdated_output="$(pnpm --dir "$home/profiles/$profile" outdated "${installed_names[@]}" --format json 2>/dev/null || true)"
-    if ! printf '%s' "$outdated_output" | node -e 'JSON.parse(require("fs").readFileSync(0, "utf8"))' 2>/dev/null; then
+    outdated_status=0
+    outdated_output="$(pnpm --dir "$home/profiles/$profile" outdated "${installed_names[@]}" --format json)" || outdated_status=$?
+    if ! outdated_names="$(printf '%s' "$outdated_output" | plugin_state outdated "$outdated_status")"; then
       check_ok=0
-      warn "  could not check dsh plugin versions on $profile; skipping installed plugin updates"
+      warn "  could not check dsh plugin versions on $profile; skipping profile"
+      return 0
     fi
   fi
 
   for spec in "$@"; do
     name="$(dsh_plugin_name "$spec")"
-    if ! printf '%s\n' "$list_output" | grep -qF "$name@"; then
+    if ! printf '%s\n' "$list_output" | grep -qE "^$name@"; then
       log "Installing dsh plugin: $spec (profile: $profile)"
       if ! output="$("$dsh_command" plugin --profile "$profile" add "$spec" 2>&1 >/dev/null)"; then
         warn "  dsh plugin add $spec failed on $profile"
         dsh_plugin_failure_reason "$output"
       fi
       changed=1
-    elif [ "$check_ok" -eq 1 ] && printf '%s\n' "$outdated_output" | grep -qF "\"$name\":"; then
+    elif [ "$check_ok" -eq 1 ] && printf '%s\n' "$outdated_names" | grep -qxF "$name"; then
       log "Updating dsh plugin: $spec (profile: $profile)"
       if ! output="$("$dsh_command" plugin --profile "$profile" update "$name" --latest 2>&1 >/dev/null)"; then
         warn "  dsh plugin update $name failed on $profile"
@@ -1153,9 +1106,17 @@ if command -v dsh >/dev/null 2>&1; then
 
   # The launcher hard-fails when its version drifts from the profile bundle.
   # Re-add only on drift; an already matching profile needs no pnpm operation.
-  dsh_tui_launcher="$(npm list -g --depth=0 @deepseek-harness-tui/dsh-tui 2>/dev/null | sed -nE 's/.*@([^@]+)$/\1/p' | head -1)"
+  # Inspect launcher inventory before using its version for profile sync.
+  dsh_tui_launcher=""
+  if dsh_tui_launcher_output="$(npm list -g --depth=0 @deepseek-harness-tui/dsh-tui)"; then
+    dsh_tui_launcher="$(printf '%s\n' "$dsh_tui_launcher_output" | sed -nE 's/.*@([^@]+)$/\1/p' | head -1)"
+  else
+    warn "  npm launcher inventory failed; skipping dsh TUI sync"
+  fi
   if [ -n "$dsh_tui_launcher" ] && [ -f "${DSH_HOME:-$HOME/.dsh}/profiles/dsh-tui/package.json" ] &&
-    ! dsh plugin --profile dsh-tui list 2>/dev/null | grep -qF "@deepseek-harness-tui/dsh-tui@$dsh_tui_launcher"; then
+    dsh_tui_inventory="$(dsh plugin --profile dsh-tui list --json)" &&
+    dsh_tui_inventory="$(printf '%s' "$dsh_tui_inventory" | plugin_state dsh-list)" &&
+    ! printf '%s\n' "$dsh_tui_inventory" | grep -qxF "@deepseek-harness-tui/dsh-tui@$dsh_tui_launcher"; then
     log "Syncing dsh-tui bundle to launcher $dsh_tui_launcher"
     dsh plugin --profile dsh-tui add "@deepseek-harness-tui/dsh-tui@$dsh_tui_launcher" >/dev/null 2>&1 \
       || warn "  dsh plugin sync @deepseek-harness-tui/dsh-tui@$dsh_tui_launcher failed"
@@ -1203,17 +1164,16 @@ fi
 # directly. install is non-idempotent (repeat errors "already installed"), so
 # guard with `grok plugin list`: installed → update, absent → install.
 if command -v grok >/dev/null 2>&1; then
-  if grok plugin list 2>/dev/null | grep -q 'yunxing'; then
-    log "Updating yunxing Grok plugin"
-    grok plugin update yunxing >/dev/null 2>&1 \
-      || warn "  grok plugin update failed"
+  if grok_inventory="$(grok plugin list --json)"; then
+    grok_state="$(printf '%s' "$grok_inventory" | plugin_state grok)" || grok_state=unknown
+    case "$grok_state" in
+      current) log "  yunxing Grok plugin already current" ;;
+      missing) grok plugin install raptoravis/yunxing --trust || warn "  grok plugin install failed" ;;
+      stale) grok plugin update yunxing || warn "  grok plugin update failed" ;;
+    esac
   else
-    log "Installing yunxing Grok plugin (raptoravis/yunxing)"
-    grok plugin install raptoravis/yunxing --trust >/dev/null 2>&1 \
-      || warn "  grok plugin install failed"
+    warn "  Grok inventory failed; skipping plugin changes"
   fi
-else
-  warn "grok CLI not on PATH -- skipping Grok plugin install (re-run after grok is installed)"
 fi
 
 # Antigravity CLI (agy): official installer; automatically self-updates.

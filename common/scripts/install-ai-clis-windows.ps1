@@ -26,6 +26,6 @@ foreach ($pkg in @('@openai/codex', '@deepseek-ai/dsh', '@deepseek-harness-tui/d
     npm install -g $pkg @flags
     if ($LASTEXITCODE -ne 0) { throw "npm installation failed: $pkg" }
 }
-Invoke-OfficialInstaller 'https://x.ai/cli/install.ps1'
+& (Join-Path $PSScriptRoot 'install-grok-native.ps1')
 Invoke-OfficialInstaller 'https://omp.sh/install.ps1' @('-Binary')
 Invoke-OfficialInstaller 'https://antigravity.google/cli/install.ps1'

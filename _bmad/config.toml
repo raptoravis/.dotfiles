@@ -1,3 +1,12 @@
 [core]
 project_name = ".dotfiles.git"
 output_folder = "{project-root}/_bmad-output"
+
+[modules.core-tools]
+design_system = ""
+
+[modules.founder]
+record_folder = "D:/dev/.dotfiles.git/company"
+
+[modules.method]
+repo_topology = "monorepo"

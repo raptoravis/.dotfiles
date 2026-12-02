@@ -163,10 +163,10 @@ script = [
     'sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"',
 
     "echo '--- Installing Oh My Zsh Plugins ---'",
-    "git clone https://github.com/Aloxaf/fzf-tab $HOME/.config/zsh/ohmyzsh/custom/plugins/fzf-tab 2>/dev/null || true",
-    "git clone https://github.com/zsh-users/zsh-autosuggestions $HOME/.config/zsh/ohmyzsh/custom/plugins/zsh-autosuggestions 2>/dev/null || true",
-    "git clone https://github.com/zsh-users/zsh-syntax-highlighting $HOME/.config/zsh/ohmyzsh/custom/plugins/zsh-syntax-highlighting 2>/dev/null || true",
-    "git clone https://github.com/zsh-users/zsh-completions $HOME/.config/zsh/ohmyzsh/custom/plugins/zsh-completions 2>/dev/null || true",
+    "[ -d \"$HOME/.config/zsh/ohmyzsh/custom/plugins/fzf-tab\" ] || git clone https://github.com/Aloxaf/fzf-tab \"$HOME/.config/zsh/ohmyzsh/custom/plugins/fzf-tab\" 2>/dev/null || true",
+    "[ -d \"$HOME/.config/zsh/ohmyzsh/custom/plugins/zsh-autosuggestions\" ] || git clone https://github.com/zsh-users/zsh-autosuggestions \"$HOME/.config/zsh/ohmyzsh/custom/plugins/zsh-autosuggestions\" 2>/dev/null || true",
+    "[ -d \"$HOME/.config/zsh/ohmyzsh/custom/plugins/zsh-syntax-highlighting\" ] || git clone https://github.com/zsh-users/zsh-syntax-highlighting \"$HOME/.config/zsh/ohmyzsh/custom/plugins/zsh-syntax-highlighting\" 2>/dev/null || true",
+    "[ -d \"$HOME/.config/zsh/ohmyzsh/custom/plugins/zsh-completions\" ] || git clone https://github.com/zsh-users/zsh-completions \"$HOME/.config/zsh/ohmyzsh/custom/plugins/zsh-completions\" 2>/dev/null || true",
 
     "echo '--- Installing Python CLI tools via uv ---'",
     "if [ -f ~/.dotfiles/uv-tools.txt ]; then",
@@ -191,10 +191,10 @@ script = [
     'sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended 2>/dev/null || true',
 
     "echo '--- Installing Oh My Zsh Plugins ---'",
-    "git clone https://github.com/Aloxaf/fzf-tab $HOME/.config/zsh/ohmyzsh/custom/plugins/fzf-tab 2>/dev/null || true",
-    "git clone https://github.com/zsh-users/zsh-autosuggestions $HOME/.config/zsh/ohmyzsh/custom/plugins/zsh-autosuggestions 2>/dev/null || true",
-    "git clone https://github.com/zsh-users/zsh-syntax-highlighting $HOME/.config/zsh/ohmyzsh/custom/plugins/zsh-syntax-highlighting 2>/dev/null || true",
-    "git clone https://github.com/zsh-users/zsh-completions $HOME/.config/zsh/ohmyzsh/custom/plugins/zsh-completions 2>/dev/null || true",
+    "[ -d \"$HOME/.config/zsh/ohmyzsh/custom/plugins/fzf-tab\" ] || git clone https://github.com/Aloxaf/fzf-tab \"$HOME/.config/zsh/ohmyzsh/custom/plugins/fzf-tab\" 2>/dev/null || true",
+    "[ -d \"$HOME/.config/zsh/ohmyzsh/custom/plugins/zsh-autosuggestions\" ] || git clone https://github.com/zsh-users/zsh-autosuggestions \"$HOME/.config/zsh/ohmyzsh/custom/plugins/zsh-autosuggestions\" 2>/dev/null || true",
+    "[ -d \"$HOME/.config/zsh/ohmyzsh/custom/plugins/zsh-syntax-highlighting\" ] || git clone https://github.com/zsh-users/zsh-syntax-highlighting \"$HOME/.config/zsh/ohmyzsh/custom/plugins/zsh-syntax-highlighting\" 2>/dev/null || true",
+    "[ -d \"$HOME/.config/zsh/ohmyzsh/custom/plugins/zsh-completions\" ] || git clone https://github.com/zsh-users/zsh-completions \"$HOME/.config/zsh/ohmyzsh/custom/plugins/zsh-completions\" 2>/dev/null || true",
 
     "echo '--- Installing CLI tools ---'",
     "curl -sS https://starship.rs/install.sh | sh -s -- -y",

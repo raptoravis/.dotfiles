@@ -883,14 +883,35 @@ if (Test-Path (Join-Path $ClaudeEgoBrowser 'SKILL.md')) {
         (Join-Path $env:USERPROFILE '.omp\agent\skills')
     )
     foreach ($EgoSkillDest in $EgoSkillDests) {
-        New-Item -ItemType Directory -Force -Path $EgoSkillDest | Out-Null
         $EgoSkillLink = Join-Path $EgoSkillDest 'ego-browser'
-        # rmdir drops a junction (dangling ones included) without touching its
-        # target; Remove-Item -Recurse would follow it.
-        cmd /c rmdir "$EgoSkillLink" 2>$null | Out-Null
-        New-Item -ItemType Junction -Path $EgoSkillLink -Target $ClaudeEgoBrowser | Out-Null
+        try {
+            New-Item -ItemType Directory -Force -Path $EgoSkillDest -ErrorAction Stop | Out-Null
+            $ExistingEgoSkill = Get-Item -LiteralPath $EgoSkillLink -Force -ErrorAction SilentlyContinue
+            if ($ExistingEgoSkill) {
+                if (-not ($ExistingEgoSkill.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                    # ego lite can install a managed copy for other agents too.
+                    # Keep real directories and user files intact on reruns.
+                    if ($ExistingEgoSkill.PSIsContainer -and
+                        (Test-Path -LiteralPath (Join-Path $EgoSkillLink 'SKILL.md') -PathType Leaf)) {
+                        Write-Step "Using existing ego-browser skill at $EgoSkillLink"
+                    } else {
+                        Write-Warn2 "  ego-browser path already exists; preserved: $EgoSkillLink"
+                    }
+                    continue
+                }
+                # Delete only the link itself, including dangling links.
+                if ($ExistingEgoSkill.PSIsContainer) {
+                    [IO.Directory]::Delete($EgoSkillLink)
+                } else {
+                    [IO.File]::Delete($EgoSkillLink)
+                }
+            }
+            New-Item -ItemType Junction -Path $EgoSkillLink -Target $ClaudeEgoBrowser -ErrorAction Stop | Out-Null
+            Write-Step "Linked ego-browser skill at $EgoSkillLink"
+        } catch {
+            Write-Warn2 "  ego-browser skill link failed at ${EgoSkillLink}: $_"
+        }
     }
-    Write-Step 'Linked ego-browser skill into dsh/dst/desktop/omp'
 }
 
 
@@ -1420,14 +1441,9 @@ if (Test-Cmd npm) {
     $LegacyGrokRoot = Join-Path ((npm root -g 2>$null) | Select-Object -Last 1) '@xai-official/grok'
     if (Test-Path -LiteralPath $LegacyGrokRoot) { npm uninstall -g '@xai-official/grok' }
     if (-not (Test-Path -LiteralPath $LegacyGrokRoot)) {
-        $GrokInstaller = Join-Path ([IO.Path]::GetTempPath()) ('grok-install-' + [guid]::NewGuid() + '.ps1')
         try {
-            Invoke-WebRequest 'https://x.ai/cli/install.ps1' -OutFile $GrokInstaller -ErrorAction Stop
-            & powershell -NoProfile -ExecutionPolicy Bypass -File $GrokInstaller
-            if ($LASTEXITCODE -ne 0) { Write-Warn2 '  Grok Build install failed' }
+            & (Join-Path $PSScriptRoot 'common\scripts\install-grok-native.ps1')
         } catch { Write-Warn2 "  Grok Build install failed: $_" }
-        finally { Remove-Item -LiteralPath $GrokInstaller -Force -ErrorAction SilentlyContinue }
-        $env:PATH = (Join-Path $env:USERPROFILE '.grok\bin') + ';' + $env:PATH
     } else { Write-Warn2 '  Grok npm migration failed; skipping native install' }
     # DeepSeek Harness — official DeepSeek native agent framework. bin: `dsh`,
     # profile/state under $DshHome\profiles. Node ^22.19 || >=24.
@@ -1629,12 +1645,43 @@ if (Test-Cmd npm) {
 #     (derived from .codex-plugin/plugin.json).
 # ---------------------------------------------------------------------------
 # Claude Code — `claude plugin` CLI (declarative settings.json is the fallback).
+$PluginStateHelper = Join-Path $PSScriptRoot 'common\scripts\plugin-install-state.mjs'
+function Get-PluginInstallState ([string]$Operation, [string]$InputText = '', [string[]]$StateArgs = @()) {
+    $Result = $InputText | node $PluginStateHelper $Operation @StateArgs
+    if ($LASTEXITCODE -ne 0) { throw "Plugin state unknown ($Operation); skipping changes" }
+    return ($Result -join "`n").Trim()
+}
+function Install-YunxingClaudePlugin ([string]$Name = 'yunxing', [string]$Repo = 'raptoravis/yunxing') {
+    $catalogs = (claude plugin marketplace list --json | Out-String)
+    if ($LASTEXITCODE -ne 0) { throw 'claude plugin marketplace list failed' }
+    if ((Get-PluginInstallState marketplace $catalogs @($Name)) -eq 'missing') {
+        claude plugin marketplace add $Repo
+        if ($LASTEXITCODE -ne 0) { throw "claude plugin marketplace add $Name failed" }
+    }
+    claude plugin marketplace update $Name
+    if ($LASTEXITCODE -ne 0) { throw "claude plugin marketplace update $Name failed" }
+    $catalogs = (claude plugin marketplace list --json | Out-String)
+    if ($LASTEXITCODE -ne 0) { throw 'claude plugin marketplace list failed' }
+    $version = Get-PluginInstallState claude-version $catalogs @($Name)
+    $inventory = (claude plugin list --json | Out-String)
+    if ($LASTEXITCODE -ne 0) { throw 'claude plugin list failed' }
+    $state = Get-PluginInstallState claude $inventory @($Name, $version)
+    switch ($state) {
+        current { Write-Host "  $Name Claude plugin already current ($version)" }
+        stale {
+            claude plugin update "$Name@$Name" --scope user
+            if ($LASTEXITCODE -ne 0) { throw "claude plugin update $Name failed" }
+        }
+        missing {
+            claude plugin install "$Name@$Name" --scope user
+            if ($LASTEXITCODE -ne 0) { throw "claude plugin install $Name failed" }
+        }
+    }
+}
 if (Test-Cmd claude) {
-    Write-Step 'Installing yunxing Claude Code plugin (marketplace: yunxing)'
-    claude plugin marketplace add raptoravis/yunxing 2>$null
-    if ($LASTEXITCODE -ne 0) { Write-Warn2 '  claude marketplace add failed (may already be registered)' }
-    claude plugin install yunxing@yunxing 2>$null
-    if ($LASTEXITCODE -ne 0) { Write-Warn2 '  claude plugin install failed (may already be enabled)' }
+    Write-Step 'Installing/updating yunxing Claude Code plugin (marketplace: yunxing)'
+    try { Install-YunxingClaudePlugin }
+    catch { Write-Warn2 "  yunxing Claude Code plugin setup failed: $_" }
 } else {
     Write-Warn2 'claude CLI not on PATH -- falling back to settings.json declaration (re-run after claude is installed)'
 }
@@ -1643,20 +1690,19 @@ if (Test-Cmd claude) {
 # the Codex "reinstall only on a new version" check, and the source for the
 # agent skills links below.
 $YunxingSrc = Join-Path $env:USERPROFILE '.local\share\yunxing'
+$YunxingFresh = $false
 if (Test-Cmd git) {
     if (Test-Path (Join-Path $YunxingSrc '.git')) {
         Write-Step 'Updating yunxing checkout'
-        git -C $YunxingSrc pull --ff-only --quiet 2>$null
-        if ($LASTEXITCODE -ne 0) {
-            # pull failed -- checkout has local changes or is corrupt; drop it and re-clone below.
-            Write-Warn2 '  yunxing pull failed -- re-cloning'
-            Remove-Item -Recurse -Force $YunxingSrc
-        }
+        git -C $YunxingSrc pull --ff-only --quiet
+        $YunxingFresh = $LASTEXITCODE -eq 0
+        if (-not $YunxingFresh) { Write-Warn2 '  yunxing pull failed; preserving checkout and skipping freshness-dependent changes' }
     }
     if (-not (Test-Path (Join-Path $YunxingSrc '.git'))) {
         Write-Step 'Cloning yunxing checkout'
         New-Item -ItemType Directory -Force -Path (Split-Path $YunxingSrc) | Out-Null
-        git clone --depth=1 --quiet https://github.com/raptoravis/yunxing.git $YunxingSrc 2>$null
+        git clone --depth=1 --quiet https://github.com/raptoravis/yunxing.git $YunxingSrc
+        $YunxingFresh = $LASTEXITCODE -eq 0
         if ($LASTEXITCODE -ne 0) { Write-Warn2 '  yunxing clone failed' }
     }
 } else {
@@ -1664,58 +1710,31 @@ if (Test-Cmd git) {
 }
 
 if (Test-Cmd codex) {
-    # Reinstall the Codex plugin only when yunxing has a new version: compare the
-    # installed version (codex plugin list) against the checkout's plugin.json.
-    $yunxingNewVer = $null
-    if (Test-Path (Join-Path $YunxingSrc '.codex-plugin\plugin.json')) {
-        $yunxingNewVer = (Get-Content (Join-Path $YunxingSrc '.codex-plugin\plugin.json') -Raw | ConvertFrom-Json).version
-    }
-    $installedVer = $null
-    $listJson = codex plugin list --json 2>$null | ConvertFrom-Json -ErrorAction SilentlyContinue
-    if ($listJson) {
-        $yunxingInst = $listJson.installed | Where-Object { $_.name -eq 'yunxing' -and $_.marketplaceName -eq 'yunxing' }
-        if ($yunxingInst) { $installedVer = $yunxingInst.version }
-    }
-
-    if (-not $yunxingNewVer) {
-        Write-Warn2 '  could not resolve yunxing version; skipping Codex plugin install'
-    } elseif ($installedVer -and $installedVer -eq $yunxingNewVer) {
-        Write-Host "  yunxing Codex plugin already up to date ($installedVer)"
-    } else {
-        if ($installedVer) {
-            Write-Step "Updating yunxing Codex plugin ($installedVer -> $yunxingNewVer)"
-        } else {
-            Write-Step 'Installing yunxing Codex plugin (marketplace: yunxing)'
-        }
-        codex plugin marketplace add raptoravis/yunxing 2>$null
-        if ($LASTEXITCODE -ne 0) { Write-Warn2 '  codex marketplace add failed' }
-
-        # `codex plugin marketplace upgrade` renames the old checkout out of the way, and
-        # `codex plugin add` renames the old cache entry to back it up — both renames are
-        # denied (os error 5) on Windows for git checkouts. Refresh the marketplace
-        # snapshot with an in-place `git pull` (no rename; `marketplace add` above already
-        # cloned it on a fresh machine) and delete the stale cache (re-downloadable).
-        $YunxingMp = Join-Path $CodexHome '.tmp\marketplaces\yunxing'
-        if ((Test-Cmd git) -and (Test-Path (Join-Path $YunxingMp '.git'))) {
-            git -C $YunxingMp pull --ff-only --quiet 2>$null
-        }
-        Remove-Item -Recurse -Force (Join-Path $CodexHome 'plugins\cache\yunxing') -ErrorAction SilentlyContinue
-
-        # Capture stderr so a real error is distinguishable from the rename denial above.
-        # `os error 5` is locale-independent; the localized message is not.
-        $codexErr = (codex plugin add yunxing@yunxing 2>&1 | Out-String).Trim()
-        if ($LASTEXITCODE -ne 0) {
-            if ($codexErr -match 'os error 5|Access denied|Access is denied') {
-                Write-Warn2 '  codex plugin add failed: os error 5 renaming plugin cache (close codex, then re-run)'
-            } elseif ($codexErr) {
-                Write-Warn2 "  codex plugin add failed: $codexErr"
-            } else {
-                Write-Warn2 '  codex plugin add failed'
+    try {
+        if (-not $YunxingFresh) { throw 'Fresh yunxing metadata unavailable' }
+        $inventory = (codex plugin list --json | Out-String)
+        if ($LASTEXITCODE -ne 0) { throw 'Codex inventory failed' }
+        $state = Get-PluginInstallState codex $inventory @((Join-Path $YunxingSrc '.codex-plugin\plugin.json'))
+        if ($state -eq 'current') {
+            Write-Host '  yunxing Codex plugin already current'
+        } elseif ($state -in @('missing', 'stale')) {
+            codex plugin marketplace add raptoravis/yunxing
+            if ($LASTEXITCODE -ne 0) { throw 'Codex marketplace add failed' }
+            # Refresh in place on Windows: native upgrade renames can fail with os error 5.
+            $YunxingMp = Join-Path $CodexHome '.tmp\marketplaces\yunxing'
+            if (-not (Test-Path (Join-Path $YunxingMp '.git'))) { throw 'Codex marketplace checkout unavailable' }
+            git -C $YunxingMp pull --ff-only --quiet
+            if ($LASTEXITCODE -ne 0) { throw 'Codex marketplace refresh failed' }
+            if ($state -eq 'stale') {
+                $CacheRoot = [IO.Path]::GetFullPath((Join-Path $CodexHome 'plugins\cache'))
+                $CachePath = [IO.Path]::GetFullPath((Join-Path $CacheRoot 'yunxing'))
+                if (-not $CachePath.StartsWith($CacheRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'Unexpected Codex cache path' }
+                Remove-Item -LiteralPath $CachePath -Recurse -Force -ErrorAction SilentlyContinue
             }
+            $codexErr = (codex plugin add yunxing@yunxing 2>&1 | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0) { throw "codex plugin add failed: $codexErr" }
         }
-    }
-} else {
-    Write-Warn2 'codex CLI not on PATH -- skipping Codex plugin install (re-run after codex is installed)'
+    } catch { Write-Warn2 "  Codex plugin setup skipped/failed: $_" }
 }
 
 # OpenCode — native plugin module (one-step; no marketplace concept).
@@ -1727,35 +1746,14 @@ if (Test-Cmd opencode) {
     $OpenCodeMajor = 0
 }
 if ($OpenCodeMajor -ge 2) {
-    Write-Step 'Installing yunxing OpenCode plugin'
-    # Strip opencode v1's singular `plugin` key and stale yunxing package specs.
-    # OpenCode v2 uses `plugins`; the tracked main branch updates automatically.
-    $ocCfgPath = Join-Path $env:USERPROFILE '.config\opencode\opencode.json'
-    if ((Test-Cmd node) -and (Test-Path $ocCfgPath)) {
-        $env:OC_CFG = $ocCfgPath
-        $ocCleanup = @'
-const fs=require("fs");
-let c; try{ c=JSON.parse(fs.readFileSync(process.env.OC_CFG,"utf8")); }catch(e){ process.exit(0); }
-if(!c || typeof c!=="object") process.exit(0);
-let changed=false;
-if(Object.prototype.hasOwnProperty.call(c,"plugin")){ delete c.plugin; changed=true; }
-if(Array.isArray(c.plugins)){
-  const target="github:raptoravis/yunxing#main";
-  const next=[...new Set(c.plugins.filter(s=>!(typeof s==="string"&&(s.startsWith("yunxing")||s.includes("raptoravis/yunxing"))&&s!==target)))];
-  if(next.length!==c.plugins.length){ c.plugins=next; changed=true; }
-}
-if(changed){ fs.writeFileSync(process.env.OC_CFG, JSON.stringify(c,null,2)+"\n"); console.error("==> cleaned legacy/pinned opencode plugin entries"); }
-'@
-        $ocCleanup | node -
-        if ($LASTEXITCODE -ne 0) { Write-Warn2 '  failed to clean legacy opencode plugin entries' }
-        Remove-Item Env:OC_CFG -ErrorAction SilentlyContinue
-    }
-    # A branch-qualified Git spec is supported by v2 and follows main for updates.
-    $ocErr = (opencode plugin add "github:raptoravis/yunxing#main" 2>&1 | Out-String).Trim()
-    if ($LASTEXITCODE -ne 0) {
-        if ($ocErr) { Write-Warn2 "  opencode plugin add failed: $ocErr" }
-        else { Write-Warn2 '  opencode plugin add failed' }
-    }
+    try {
+        $ocCfgPath = Join-Path $env:USERPROFILE '.config\opencode\opencode.json'
+        $state = Get-PluginInstallState opencode '' @($ocCfgPath)
+        if ($state -eq 'missing') {
+            opencode plugin add 'github:raptoravis/yunxing#main'
+            if ($LASTEXITCODE -ne 0) { throw 'opencode plugin add failed' }
+        } else { Write-Host '  yunxing OpenCode branch spec already configured' }
+    } catch { Write-Warn2 "  OpenCode plugin setup skipped/failed: $_" }
 } elseif ($OpenCodeVersion) {
     Write-Warn2 "OpenCode v2 is required for yunxing; found $OpenCodeVersion (finish the CLI migration, then re-run)"
 } else {
@@ -1765,18 +1763,8 @@ if(changed){ fs.writeFileSync(process.env.OC_CFG, JSON.stringify(c,null,2)+"\n")
 # claude-hud — Claude Code HUD plugin (jarrodwatts/claude-hud). Marketplace name
 # "claude-hud", plugin selector "claude-hud@claude-hud"; same install shape as yunxing.
 if (Test-Cmd claude) {
-    Write-Step 'Installing claude-hud Claude Code plugin (marketplace: claude-hud)'
-    claude plugin marketplace add jarrodwatts/claude-hud 2>$null
-    if ($LASTEXITCODE -ne 0) { Write-Warn2 '  claude marketplace add claude-hud failed (may already be registered)' }
-    claude plugin marketplace update claude-hud 2>$null
-    if ($LASTEXITCODE -ne 0) { Write-Warn2 '  claude marketplace update claude-hud failed' }
-    if (claude plugin list 2>$null | Select-String -Quiet 'claude-hud@claude-hud') {
-        claude plugin update claude-hud@claude-hud 2>$null
-        if ($LASTEXITCODE -ne 0) { Write-Warn2 '  claude plugin update claude-hud failed' }
-    } else {
-        claude plugin install claude-hud@claude-hud 2>$null
-        if ($LASTEXITCODE -ne 0) { Write-Warn2 '  claude plugin install claude-hud failed (may already be enabled)' }
-    }
+    try { Install-YunxingClaudePlugin 'claude-hud' 'jarrodwatts/claude-hud' }
+    catch { Write-Warn2 "  claude-hud setup skipped/failed: $_" }
 } else {
     Write-Warn2 'claude CLI not on PATH -- skipping claude-hud (re-run after claude is installed)'
 }
@@ -1846,11 +1834,14 @@ function Show-DshPluginFailure ($Output) {
 # only stale ones. A direct pnpm check avoids dsh treating `outdated` exit code 1
 # (updates available) as a plugin-command failure. Git specs are checked too.
 function Install-OrUpdate-DshPlugins ([string]$Profile, [string[]]$Specs, [string]$DshCommand = 'dsh') {
-    $ListOutput = (& $DshCommand plugin --profile $Profile list 2>$null | Out-String)
+    $ListOutput = (& $DshCommand plugin --profile $Profile list --json | Out-String)
+    if ($LASTEXITCODE -ne 0) { Write-Warn2 "  dsh inventory failed on $Profile; skipping profile"; return }
+    try { $ListOutput = Get-PluginInstallState dsh-list $ListOutput }
+    catch { Write-Warn2 "  $_"; return }
     $InstalledNames = @(
         foreach ($Spec in $Specs) {
             $Name = Get-DshPluginName $Spec
-            if ($ListOutput.Contains("$Name@")) { $Name }
+            if (($ListOutput -match ("(?m)^" + [regex]::Escape($Name) + "@"))) { $Name }
         }
     )
 
@@ -1858,21 +1849,24 @@ function Install-OrUpdate-DshPlugins ([string]$Profile, [string[]]$Specs, [strin
     $Outdated = $null
     if ($InstalledNames.Count -gt 0) {
         $ProfileDir = Join-Path $DshHome "profiles\$Profile"
-        $OutdatedOutput = & pnpm --dir $ProfileDir outdated @InstalledNames --format json 2>$null
+        $OutdatedOutput = & pnpm --dir $ProfileDir outdated @InstalledNames --format json
+        $OutdatedStatus = $LASTEXITCODE
         try {
             $OutdatedText = ($OutdatedOutput -join "`n").Trim()
             if (-not $OutdatedText) { throw 'pnpm returned no update status' }
-            $Outdated = $OutdatedText | ConvertFrom-Json
+            $null = Get-PluginInstallState outdated $OutdatedText @([string]$OutdatedStatus)
+            $Outdated = $OutdatedText | ConvertFrom-Json -ErrorAction Stop
         } catch {
             $CanCheckUpdates = $false
-            Write-Warn2 "  could not check dsh plugin versions on $Profile; skipping installed plugin updates"
+            Write-Warn2 "  could not check dsh plugin versions on $Profile; skipping profile"
+            return
         }
     }
 
     $Changed = $false
     foreach ($Spec in $Specs) {
         $Name = Get-DshPluginName $Spec
-        $Installed = $ListOutput.Contains("$Name@")
+        $Installed = ($ListOutput -match ("(?m)^" + [regex]::Escape($Name) + "@"))
         $NeedsUpdate = $Installed -and $CanCheckUpdates -and ($null -ne $Outdated.PSObject.Properties[$Name])
         if (-not $Installed) {
             Write-Step "Installing dsh plugin: $Spec (profile: $Profile)"
@@ -1996,11 +1990,21 @@ if (Test-Cmd dsh) {
 
     # The launcher hard-fails when its version drifts from the profile bundle.
     # Re-add only on drift; an already matching profile needs no pnpm operation.
-    $DshTuiLauncher = (npm list -g --depth=0 '@deepseek-harness-tui/dsh-tui' 2>$null | ForEach-Object { if ($_ -match '@([^@]+)$') { $matches[1] } } | Select-Object -First 1)
+    # Inspect launcher inventory before using its version for profile sync.
+    $DshTuiLauncherOutput = @(npm list -g --depth=0 '@deepseek-harness-tui/dsh-tui')
+    $DshTuiLauncherStatus = $LASTEXITCODE
+    $DshTuiLauncher = $null
+    if ($DshTuiLauncherStatus -eq 0) {
+        $DshTuiLauncher = ($DshTuiLauncherOutput | ForEach-Object { if ($_ -match '@([^@]+)$') { $matches[1] } } | Select-Object -First 1)
+    } else { Write-Warn2 '  npm launcher inventory failed; skipping dsh TUI sync' }
     if ($DshTuiLauncher -and (Test-Path (Join-Path $DshHome 'profiles\dsh-tui\package.json'))) {
-        $DshTuiCurrent = dsh plugin --profile dsh-tui list 2>$null |
-            Select-String -SimpleMatch -Quiet "@deepseek-harness-tui/dsh-tui@$DshTuiLauncher"
-        if (-not $DshTuiCurrent) {
+        $DshTuiInventory = (dsh plugin --profile dsh-tui list --json | Out-String)
+        $DshTuiKnown = $LASTEXITCODE -eq 0
+        if ($DshTuiKnown) {
+            try { $DshTuiInventory = Get-PluginInstallState dsh-list $DshTuiInventory }
+            catch { $DshTuiKnown = $false; Write-Warn2 "  $_" }
+        } else { Write-Warn2 '  dsh TUI inventory failed; skipping launcher sync' }
+        if ($DshTuiKnown -and -not ($DshTuiInventory -match ("(?m)^" + [regex]::Escape("@deepseek-harness-tui/dsh-tui@$DshTuiLauncher") + "$"))) {
             Write-Step "Syncing dsh-tui bundle to launcher $DshTuiLauncher"
             dsh plugin --profile dsh-tui add "@deepseek-harness-tui/dsh-tui@$DshTuiLauncher" 2>$null
             if ($LASTEXITCODE -ne 0) { Write-Warn2 "  dsh plugin sync @deepseek-harness-tui/dsh-tui@$DshTuiLauncher failed" }
@@ -2053,15 +2057,22 @@ if (Test-Path -LiteralPath $DesktopProfile) {
 # directly. install is non-idempotent (repeat errors "already installed"), so
 # guard with `grok plugin list`: installed → update, absent → install.
 if (Test-Cmd grok) {
-    if (grok plugin list 2>$null | Select-String -Quiet 'yunxing') {
-        Write-Step 'Updating yunxing Grok plugin'
-        grok plugin update yunxing 2>$null
-        if ($LASTEXITCODE -ne 0) { Write-Warn2 '  grok plugin update failed' }
-    } else {
-        Write-Step 'Installing yunxing Grok plugin (raptoravis/yunxing)'
-        grok plugin install raptoravis/yunxing --trust 2>$null
-        if ($LASTEXITCODE -ne 0) { Write-Warn2 '  grok plugin install failed' }
-    }
+    try {
+        $inventory = (grok plugin list --json | Out-String)
+        if ($LASTEXITCODE -ne 0) { throw 'Grok inventory failed' }
+        $state = Get-PluginInstallState grok $inventory
+        switch ($state) {
+            current { Write-Host '  yunxing Grok plugin already current' }
+            missing {
+                grok plugin install raptoravis/yunxing --trust
+                if ($LASTEXITCODE -ne 0) { throw 'grok plugin install failed' }
+            }
+            stale {
+                grok plugin update yunxing
+                if ($LASTEXITCODE -ne 0) { throw 'grok plugin update failed' }
+            }
+        }
+    } catch { Write-Warn2 "  Grok plugin setup skipped/failed: $_" }
 } else {
     Write-Warn2 'grok CLI not on PATH -- skipping Grok plugin install (re-run after grok is installed)'
 }
