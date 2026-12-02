@@ -47,8 +47,8 @@ ingress:
 
 Windows 的 `install-windows.ps1` 安装 `cloudflared` 软件包。隧道配置由
 `windows/scripts/create_cloudflared_tunnel.ps1` 生成，使用 `-InstallService` 时会复制到
-Windows 服务的配置目录。`-Preset com` 使用 `protocol: quic` 和 `edge-ip-version: "4"`，
-以避免该主机上出现过的 HTTP/2 边缘握手 `EOF` 和 `1033`。`-Preset home` 使用 HTTP/2。
+Windows 服务的配置目录。所有预设均使用 `protocol: http2`（TCP 7844），避免 QUIC
+在 UDP 7844 不通时持续超时并导致 `1033`。`-Preset com` 额外保留 `edge-ip-version: "4"`。
 
 ```bash
 # 前台跑（调试用）

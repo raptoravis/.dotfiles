@@ -450,13 +450,10 @@ $lines = @(
     "credentials-file: `"$credsForwardSlash`""
     "ha-connections: $HaConnections"
 )
-# The com host's HTTP/2 edge handshake can fail with EOF. QUIC over IPv4
-# restored both edge connections on that host.
+# Use TCP 7844: QUIC connections can time out on networks that block UDP 7844.
+$lines += 'protocol: http2'
 if ($Preset -eq 'com') {
-    $lines += 'protocol: quic'
     $lines += 'edge-ip-version: "4"'
-} else {
-    $lines += 'protocol: http2'
 }
 $lines += @(
     ''
