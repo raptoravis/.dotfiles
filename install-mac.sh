@@ -20,8 +20,8 @@ for desktop_root in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" \
   "${CODEX_HOME:-$HOME/.codex}" \
   "${GROK_HOME:-$HOME/.grok}" \
   "${XDG_CONFIG_HOME:-$HOME/.config}/opencode" \
-  "$HOME/.cursor" \
   "${PI_CODING_AGENT_DIR:-$HOME/.omp/agent}" \
+  "$HOME/.pi/agent" \
   "${DSH_HOME:-$HOME/.dsh}" \
   "$HOME/.gemini"; do
   [ ! -d "$desktop_root" ] || AGENT_DESKTOP_EXISTING_ROOTS+=("$desktop_root")
@@ -35,7 +35,7 @@ for arg in "$@"; do
       cat <<EOF
 Usage: $0 [--uninstallagents]
   --uninstallagents  Uninstall all AI agent CLIs (Claude Code, Codex, OpenCode, Grok,
-                     DeepSeek Harness, omp, bmad-loop) and remove their config dirs.
+                     DeepSeek Harness, omp, pi, agy) and remove their config dirs.
 EOF
       exit 0
       ;;
@@ -48,7 +48,7 @@ if (( UNINSTALL_AGENTS )); then
 
   # 1) npm global uninstall
   if command -v npm >/dev/null 2>&1; then
-    for pkg in "@anthropic-ai/claude-code" "@openai/codex" "@opencode/cli" "opencode-ai" "@openhands/agent-canvas" "@xai-official/grok" "@deepseek-ai/dsh" "@deepseek-harness-tui/dsh-tui"; do
+    for pkg in "@anthropic-ai/claude-code" "@openai/codex" "@mariozechner/pi-coding-agent" "@earendil-works/pi-coding-agent" "@opencode/cli" "opencode-ai" "@xai-official/grok" "@deepseek-ai/dsh" "@deepseek-harness-tui/dsh-tui"; do
       log "  npm uninstall -g $pkg"
       npm uninstall -g "$pkg" 2>/dev/null || warn "  $pkg was not installed globally (or uninstall failed)"
     done
@@ -56,20 +56,15 @@ if (( UNINSTALL_AGENTS )); then
     warn "npm not on PATH — skipping npm uninstall step"
   fi
 
-  # bmad-loop installs as a uv tool, so it has no npm package to uninstall.
-  if command -v uv >/dev/null 2>&1; then
-    log "  uv tool uninstall bmad-loop"
-    uv tool uninstall bmad-loop 2>/dev/null || true
-  fi
-
   # 2) Remove agent config directories
   AGENT_DIRS=(
     "$HOME/.claude"
+    "$HOME/.local/share/claude"
     "${CODEX_HOME:-$HOME/.codex}"
     "$HOME/.config/opencode"
     "$HOME/.grok"
     "${DSH_HOME:-$HOME/.dsh}"
-    "${XDG_STATE_HOME:-$HOME/.local/state}/bmad-loop"
+    "$HOME/.pi"
     "$HOME/.omp"
     "$HOME/.agents"
     "$HOME/.cache/dotfiles/agent-plugins"
@@ -86,6 +81,8 @@ if (( UNINSTALL_AGENTS )); then
       log "  skip (not found): $d"
     fi
   done
+
+  rm -f "$HOME/.local/bin/claude" "$HOME/.local/bin/agy" "$HOME/.local/bin/grok"
 
   # omp binary (curl installer → ~/.local/bin); config dir removed above
   if [[ -f "$HOME/.local/bin/omp" || -L "$HOME/.local/bin/omp" ]]; then
@@ -337,7 +334,7 @@ fi
 
 # ---------------------------------------------------------------------------
 # 7b2) herdr — coding-agent runtime (background daemon that keeps terminals
-#      alive for Claude Code / Codex / OpenCode etc. across sleep/network drops)
+#      alive for Claude Code / Codex / Grok Build etc. across sleep/network drops)
 # ---------------------------------------------------------------------------
 if ! command -v herdr >/dev/null 2>&1; then
   log "Installing herdr (coding-agent runtime)"
@@ -350,23 +347,15 @@ fi
 
 # ---------------------------------------------------------------------------
 # 7b3) omp — coding agent with the IDE wired in (native Rust core). bin: `omp`,
-#      config under ~/.omp. Supersedes the retired Pi coding agent.
+#      config under ~/.omp. Installed alongside Pi.
 # ---------------------------------------------------------------------------
-# 安装器是幂等的：binary 模式命中 latest/${TARGET}?channel=stable，source 模式
-# `bun install -g` 拉 latest。未装过 → 安装；已装过 → 同样跑安装器更新到最新。
-# omp needs a recent Bun; rerun the official installer to install/update it first.
-log "Installing/updating Bun to latest for omp"
-if curl -fsSL https://bun.com/install | bash; then
-  export PATH="${BUN_INSTALL:-$HOME/.bun}/bin:$PATH"
-  if command -v omp >/dev/null 2>&1; then
-    log "Updating omp (coding agent) to latest"
-  else
-    log "Installing omp (coding agent)"
-  fi
-  curl -fsSL https://omp.sh/install | sh || warn "  omp install failed"
-else
-  warn "  Bun install/update failed -- skipping omp install"
-fi
+# Use the self-contained official binary; Bun is only needed for source installs.
+log "Installing/updating omp (native binary)"
+(set -o pipefail; curl -fsSL https://omp.sh/install | sh -s -- --binary) || warn "  omp install failed"
+log "Installing/updating Claude Code (official native installer)"
+bash "$DOTFILES_DIR/common/scripts/install-claude-native.sh" || warn "  Claude Code native install failed"
+export PATH="$HOME/.local/bin:$PATH"
+
 # omp installs to ~/.local/bin (overridable via PI_INSTALL_DIR)
 [[ -d "$HOME/.local/bin" ]] && export PATH="$HOME/.local/bin:$PATH"
 
@@ -423,22 +412,6 @@ if command -v npm >/dev/null 2>&1; then
       process.exit(0);
     ' "$1" "$2" 2>/dev/null
   }
-  # npm 全局 bin 目录 (/opt/homebrew/bin) 与 brew cask 共享同一路径。若某 AI CLI 的二进制
-  # 已被 brew cask 占用（符号链接指向 Caskroom），npm install -g 会 EEXIST。安装前先卸载
-  # 冲突的 cask，保持所有 AI CLI 统一由 npm 管理。
-  clear_brew_cask_conflict() {
-    command -v brew >/dev/null 2>&1 || return 0
-    local cask bin link
-    case "$1" in
-      @anthropic-ai/claude-code) cask=claude-code; bin=claude ;;
-      *) return 0 ;;
-    esac
-    link=$(command -v "$bin" 2>/dev/null)
-    [[ -n "$link" && -L "$link" ]] || return 0
-    [[ "$(readlink "$link")" == *"Caskroom/${cask}"* ]] || return 0
-    log "  ${cask} 由 brew cask 管理，卸载后改由 npm 接管"
-    brew uninstall --cask "$cask" || warn "  brew uninstall --cask ${cask} failed"
-  }
   npm_install_if_stale() {
     local pkg="$1" label="$2" inst latest
     shift 2
@@ -452,7 +425,6 @@ if command -v npm >/dev/null 2>&1; then
       }
     fi
     if [[ -z "$inst" ]]; then
-      clear_brew_cask_conflict "$pkg"
       log "Installing $label ($pkg)"
       npm install -g "$pkg" "$@" || warn "  $label install failed"
       return
@@ -460,7 +432,6 @@ if command -v npm >/dev/null 2>&1; then
     latest=$(npm view "$pkg" version 2>/dev/null)
     if [[ -n "$latest" ]] && semver_lt "$inst" "$latest"; then
       if [[ "$pkg" == @deepseek-ai/dsh || "$pkg" == @deepseek-harness-tui/dsh-tui ]] || semver_safe_upgrade "$inst" "$latest"; then
-        clear_brew_cask_conflict "$pkg"
         log "Upgrading $label ($pkg): $inst -> $latest"
         npm install -g "$pkg" "$@" || warn "  $label upgrade failed"
       else
@@ -502,10 +473,15 @@ if command -v npm >/dev/null 2>&1; then
     log "puppeteer already installed"
   fi
 
-  # AI coding CLIs (Claude Code / Codex / OpenCode / Grok / DeepSeek Harness)
+  # AI coding CLIs (Claude Code / Codex / OpenCode v2 / Grok Build / DeepSeek Harness / Pi)
   # 只在未安装或远端有新版时才 npm install；已是最新则跳过，重跑脚本不再白升级。
-  npm_install_if_stale @anthropic-ai/claude-code "Claude Code CLI"
   npm_install_if_stale @openai/codex "Codex CLI"
+  # Pi renamed its official package; both packages own the pi command.
+  legacy_pi="$(npm root -g 2>/dev/null)/@mariozechner/pi-coding-agent"
+  if [ -d "$legacy_pi" ]; then npm uninstall -g @mariozechner/pi-coding-agent || warn "  Pi migration failed"; fi
+  if [ ! -d "$legacy_pi" ]; then
+    npm_install_if_stale @earendil-works/pi-coding-agent "Pi coding agent" --ignore-scripts
+  fi
   # OpenCode v2 renamed its npm package; remove v1 first because both own `opencode`.
   if [[ -d "$(npm root -g 2>/dev/null)/opencode-ai" ]]; then
     log "Migrating OpenCode npm package: opencode-ai -> @opencode/cli"
@@ -514,11 +490,17 @@ if command -v npm >/dev/null 2>&1; then
   if [[ ! -d "$(npm root -g 2>/dev/null)/opencode-ai" ]]; then
     npm_install_if_stale @opencode/cli "OpenCode CLI"
   fi
-  npm_install_if_stale @xai-official/grok "Grok CLI"
+  # Grok Build's current documentation recommends the native installer.
+  legacy_grok="$(npm root -g 2>/dev/null)/@xai-official/grok"
+  if [ -d "$legacy_grok" ]; then npm uninstall -g @xai-official/grok || warn "  Grok migration failed"; fi
+  if [ ! -d "$legacy_grok" ]; then
+    (set -o pipefail; curl -fsSL https://x.ai/cli/install.sh | bash) || warn "  Grok Build install failed"
+    export PATH="$HOME/.grok/bin:$HOME/.local/bin:$PATH"
+  fi
   # DeepSeek Harness — official DeepSeek native agent framework. bin: `dsh`,
   # profile/state under ${DSH_HOME:-~/.dsh}/profiles. Node ^22.19 || >=24.
   npm_install_if_stale @deepseek-ai/dsh "DeepSeek Harness CLI"
-  # dsh-tui — Claude Code-style interactive TUI front door for dsh. bin: `dsh-tui`.
+  # dsh-tui — community project ccch1mneyyy/dsh-TUI; Claude Code-style interactive TUI front door for dsh. bin: `dsh-tui`.
   npm_install_if_stale @deepseek-harness-tui/dsh-tui "DeepSeek Harness TUI"
   # Deploy Claude Code statusline / claude-hud helpers into ~/.claude/.
   # These were previously dotter-symlinked; now copied here so dotter no longer
@@ -611,7 +593,7 @@ if command -v npm >/dev/null 2>&1; then
   # does NOT support OAuth dynamic client registration, so clients must auth with a
   # PAT in an Authorization header. Token source: GITHUB_PERSONAL_ACCESS_TOKEN /
   # GH_TOKEN env vars, then the gh CLI's stored token. Claude/Codex register via
-  # their CLIs; opencode takes a JSON `mcp` entry.
+  # their CLIs.
   GH_MCP_URL="https://api.githubcopilot.com/mcp/"
   GH_MCP_PAT="${GITHUB_PERSONAL_ACCESS_TOKEN:-${GH_TOKEN:-}}"
   if [ -z "$GH_MCP_PAT" ] && command -v gh >/dev/null 2>&1; then
@@ -633,6 +615,7 @@ if command -v npm >/dev/null 2>&1; then
     codex mcp add github --url "$GH_MCP_URL" 2>/dev/null \
       || log "  github MCP already registered for codex (or registration failed — see 'codex mcp list')"
   fi
+
   # opencode: merge an `mcp.servers.github` (remote) entry into its JSON
   # config idempotently. v2 nests MCP servers under mcp.servers (v1 put them
   # directly under mcp).
@@ -694,7 +677,6 @@ fi
 #     .claude-plugin/marketplace.json), plugin selector "yunxing@yunxing".
 #     Codex — marketplace name "yunxing", plugin selector "yunxing@yunxing"
 #     (derived from .codex-plugin/plugin.json).
-#     OpenCode — native plugin module via git URL.
 # ---------------------------------------------------------------------------
 # Claude Code — `claude plugin` CLI (declarative settings.json is the fallback).
 if command -v claude >/dev/null 2>&1; then
@@ -718,7 +700,7 @@ fi
 
 # Ensure a local yunxing checkout is up to date — it's the version reference for
 # the Codex "reinstall only on a new version" check, and the source for the
-# Cursor skills links below.
+# agent skills links below.
 YUNXING_SRC="${XDG_DATA_HOME:-$HOME/.local/share}/yunxing"
 if command -v git >/dev/null 2>&1; then
   if [ -d "$YUNXING_SRC/.git" ]; then
@@ -735,7 +717,7 @@ if command -v git >/dev/null 2>&1; then
       || warn "  yunxing clone failed"
   fi
 else
-  warn "git not on PATH -- skipping yunxing checkout (Cursor skills + Codex version check)"
+  warn "git not on PATH -- skipping yunxing checkout (agent skills + Codex version check)"
 fi
 
 if command -v codex >/dev/null 2>&1; then
@@ -1234,16 +1216,23 @@ else
   warn "grok CLI not on PATH -- skipping Grok plugin install (re-run after grok is installed)"
 fi
 
-# Cursor & omp — no scriptable plugin install; symlink promoted skills into
-# ~/.cursor/skills/ and omp's global skills dir ~/.omp/agent/skills (one level
+# Antigravity CLI (agy): official installer; automatically self-updates.
+if ! command -v agy >/dev/null 2>&1; then
+  log "Installing Antigravity CLI (agy)"
+  (set -o pipefail; curl -fsSL https://antigravity.google/cli/install.sh | bash) || warn "  agy install failed"
+fi
+export PATH="$HOME/.local/bin:$PATH"
+
+# omp — no scriptable plugin install; symlink promoted skills into
+# omp's global skills dir ~/.omp/agent/skills (one level
 # deep). YUNXING_SRC is ensured above (shared with the Codex plugin version check).
 if [ -d "$YUNXING_SRC/skills" ]; then
-  log "Linking yunxing skills into ~/.cursor/skills and ~/.omp/agent/skills"
-  mkdir -p "$HOME/.cursor/skills" "$HOME/.omp/agent/skills"
+  mkdir -p "$HOME/.omp/agent/skills" "$HOME/.pi/agent/skills" "$HOME/.gemini/config/skills"
   for skill in "$YUNXING_SRC"/skills/engineering/*/SKILL.md "$YUNXING_SRC"/skills/productivity/*/SKILL.md; do
     [ -e "$skill" ] || continue
     name="$(basename "$(dirname "$skill")")"
-    ln -sfn "$(dirname "$skill")" "$HOME/.cursor/skills/$name"
+    ln -sfn "$(dirname "$skill")" "$HOME/.pi/agent/skills/$name"
+    ln -sfn "$(dirname "$skill")" "$HOME/.gemini/config/skills/$name"
     ln -sfn "$(dirname "$skill")" "$HOME/.omp/agent/skills/$name"
   done
 fi
@@ -1255,7 +1244,7 @@ fi
 #     Written directly per-agent: grok isn't covered by the `npx skills` CLI.
 # ---------------------------------------------------------------------------
 if command -v herdr >/dev/null 2>&1; then
-  log "Installing herdr skill into coding agents (claude/codex/grok/opencode/cursor/omp)"
+  log "Installing herdr skill into coding agents (claude/codex/grok/opencode/omp/pi/agy)"
   herdr_skill_dir() { # $1 = target skill dir
     mkdir -p "$1"
     herdr --skill > "$1/SKILL.md" 2>/dev/null \
@@ -1264,8 +1253,9 @@ if command -v herdr >/dev/null 2>&1; then
   herdr_skill_dir "$HOME/.claude/skills/herdr"
   herdr_skill_dir "${CODEX_HOME:-$HOME/.codex}/skills/herdr"
   herdr_skill_dir "$HOME/.grok/skills/herdr"
+  herdr_skill_dir "$HOME/.pi/agent/skills/herdr"
+  herdr_skill_dir "$HOME/.gemini/config/skills/herdr"
   herdr_skill_dir "$HOME/.config/opencode/skills/herdr"
-  herdr_skill_dir "$HOME/.cursor/skills/herdr"
   herdr_skill_dir "$HOME/.omp/agent/skills/herdr"
 else
   warn "herdr CLI not on PATH -- skipping herdr agent skill (re-run after herdr is installed)"
@@ -1296,14 +1286,14 @@ if command -v agent-desktop >/dev/null 2>&1; then
   install_agent_desktop_skill codex "${CODEX_HOME:-$HOME/.codex}" "${CODEX_HOME:-$HOME/.codex}/skills"
   install_agent_desktop_skill grok "${GROK_HOME:-$HOME/.grok}" "${GROK_HOME:-$HOME/.grok}/skills"
   install_agent_desktop_skill opencode "${XDG_CONFIG_HOME:-$HOME/.config}/opencode" "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills"
-  install_agent_desktop_skill cursor "$HOME/.cursor" "$HOME/.cursor/skills"
   install_agent_desktop_skill omp "${PI_CODING_AGENT_DIR:-$HOME/.omp/agent}" "${PI_CODING_AGENT_DIR:-$HOME/.omp/agent}/skills"
   if command -v dsh-tui >/dev/null 2>&1; then
     install_agent_desktop_skill dsh-tui "${DSH_HOME:-$HOME/.dsh}" "${DSH_HOME:-$HOME/.dsh}/skills"
   else
     install_agent_desktop_skill dsh "${DSH_HOME:-$HOME/.dsh}" "${DSH_HOME:-$HOME/.dsh}/skills"
   fi
-  install_agent_desktop_skill gemini "$HOME/.gemini" "$HOME/.gemini/skills"
+  install_agent_desktop_skill agy "$HOME/.gemini" "$HOME/.gemini/config/skills"
+  install_agent_desktop_skill pi "$HOME/.pi/agent" "$HOME/.pi/agent/skills"
 else
   warn "agent-desktop CLI not on PATH -- skipping its agent skills"
 fi
@@ -1340,8 +1330,9 @@ if command -v git >/dev/null 2>&1; then
     "${CODEX_HOME:-$HOME/.codex}/skills"
     "$HOME/.grok/skills"
     "${DSH_HOME:-$HOME/.dsh}/skills"
+    "$HOME/.pi/agent/skills"
+    "$HOME/.gemini/config/skills"
     "$HOME/.config/opencode/skills"
-    "$HOME/.cursor/skills"
     "$HOME/.omp/agent/skills"
   )
   taste_skill_names=" "
@@ -1366,7 +1357,7 @@ if command -v git >/dev/null 2>&1; then
   if [ "$taste_skill_count" -eq 0 ]; then
     warn "  taste-skill/skills/*/SKILL.md missing — skipping agent links"
   else
-    log "Linked $taste_skill_count taste-skill skills into claude/codex/grok/dsh(dst)/opencode/cursor/omp"
+    log "Linked $taste_skill_count taste-skill skills into claude/codex/grok/dsh(dst)/opencode/omp/pi/agy"
     # Drop links left by an earlier run for a skill upstream no longer ships: a
     # removed/renamed skill would stay behind as a dangling symlink and the
     # agent would then list a skill it cannot read.
@@ -1392,7 +1383,7 @@ fi
 # 7e4) BMad Method (bmad-code-org/BMAD-METHOD) — v7 ships the method as plain
 #      agent skills (skills/*/*/SKILL.md). Clone it once and link every skill
 #      directory into each agent's global skills dir, so claude/codex/grok/
-#      dsh/dst/desktop/opencode/cursor/omp all see them. v7 is the preview line
+#      dsh/dst/desktop/opencode/omp/pi/agy all see them. v7 is the preview line
 #      on the default branch (main), not yet tagged. The per-project "bmad
 #      setup" step still runs inside a project (it needs uv, installed earlier
 #      by this script).
@@ -1418,8 +1409,9 @@ if command -v git >/dev/null 2>&1; then
       "${CODEX_HOME:-$HOME/.codex}/skills"
       "$HOME/.grok/skills"
       "${DSH_HOME:-$HOME/.dsh}/skills"
+      "$HOME/.pi/agent/skills"
+      "$HOME/.gemini/config/skills"
       "$HOME/.config/opencode/skills"
-      "$HOME/.cursor/skills"
       "$HOME/.omp/agent/skills"
     )
     bmad_skill_names=" "
@@ -1439,7 +1431,7 @@ if command -v git >/dev/null 2>&1; then
     if [ "$bmad_skill_count" -eq 0 ]; then
       warn "  BMAD-METHOD/skills/*/*/SKILL.md missing — skipping agent links"
     else
-      log "Linked $bmad_skill_count BMAD-METHOD skills into claude/codex/grok/dsh(dst,desktop)/opencode/cursor/omp"
+      log "Linked $bmad_skill_count BMAD-METHOD skills into claude/codex/grok/dsh(dst,desktop)/opencode/omp/pi/agy"
       # Drop links left for a skill upstream no longer ships (removed/renamed).
       for dest in "${bmad_skill_dests[@]}"; do
         for dest_entry in "$dest"/*; do
@@ -1676,6 +1668,8 @@ fi
 if [ -f "$HOME/.claude/skills/ego-browser/SKILL.md" ]; then
   for ego_skill_dest in \
     "${DSH_HOME:-$HOME/.dsh}/skills" \
+    "$HOME/.pi/agent/skills" \
+    "$HOME/.gemini/config/skills" \
     "$HOME/.omp/agent/skills"; do
     mkdir -p "$ego_skill_dest"
     rm -rf "$ego_skill_dest/ego-browser"

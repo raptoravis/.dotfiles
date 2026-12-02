@@ -18,10 +18,10 @@ param(
     [string]$ProxyUrl = 'http://127.0.0.1:7890',
     # Uninstall all AI agent CLIs and the agent tooling this script installs
     # (Claude Code, Codex, OpenCode, Grok, DeepSeek Harness CLI/TUI/Desktop,
-    # omp, herdr, bmad-loop, hostc, claude-mem,
+    # omp, pi, agy, herdr, hostc, claude-mem,
     # agent-browser, agent-desktop): stop their
     # processes/services, run the Desktop uninstaller, remove npm packages,
-    # config/data/cache dirs, skills checkouts, Cursor skill links and PATH
+    # config/data/cache dirs, skills checkouts and PATH
     # entries. Shared runtimes (bun, Node, npm/pnpm caches) are kept.
     [switch]$UninstallAgents
 )
@@ -158,7 +158,7 @@ function Test-SemverSafeUpgrade($a, $b) {
     node -e $js $a $b 2>$null | Out-Null
     return ($LASTEXITCODE -eq 0)
 }
-function Install-NpmCliIfStale ($pkg, $label) {
+function Install-NpmCliIfStale ($pkg, $label, [string[]]$InstallArgs = @()) {
     $inst = npm list -g --depth=0 $pkg 2>$null | ForEach-Object { if ($_ -match '@([^@]+)$') { $matches[1] } } | Select-Object -First 1
     # Interrupted installs can leave a package directory without package.json/version.
     # Let npm remove that partial state before retrying instead of colliding with it.
@@ -176,7 +176,7 @@ function Install-NpmCliIfStale ($pkg, $label) {
     }
     if (-not $inst) {
         Write-Step "Installing $label ($pkg)"
-        npm install -g $pkg
+        npm install -g $pkg @InstallArgs
         if ($LASTEXITCODE -ne 0) { Write-Warn2 "  $label install failed" }
         return
     }
@@ -185,7 +185,7 @@ function Install-NpmCliIfStale ($pkg, $label) {
     if ($latest -and (Test-SemverLt $inst $latest)) {
         if ($pkg -in @('@deepseek-ai/dsh', '@deepseek-harness-tui/dsh-tui') -or (Test-SemverSafeUpgrade $inst $latest)) {
             Write-Step "Upgrading $label ($pkg): $inst -> $latest"
-            npm install -g $pkg
+            npm install -g $pkg @InstallArgs
             if ($LASTEXITCODE -ne 0) { Write-Warn2 "  $label upgrade failed" }
         } else {
             Write-Host "  $label ($pkg) @ $inst → $latest 跨 minor/major 或为预发布，跳过自动升级"
@@ -222,7 +222,7 @@ $desktopXdgRoot = if ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { Join
 $desktopOmpRoot = if ($env:PI_CODING_AGENT_DIR) { $env:PI_CODING_AGENT_DIR } else { Join-Path $env:USERPROFILE '.omp\agent' }
 $desktopExistingRoots = @(
     $desktopClaudeRoot, $CodexHome, $desktopGrokRoot, (Join-Path $desktopXdgRoot 'opencode'),
-    (Join-Path $env:USERPROFILE '.cursor'), $desktopOmpRoot, $DshHome, (Join-Path $env:USERPROFILE '.gemini')
+    (Join-Path $env:USERPROFILE '.pi\agent'), $desktopOmpRoot, $DshHome, (Join-Path $env:USERPROFILE '.gemini')
 ) | Where-Object { Test-Path -LiteralPath $_ -PathType Container }
 
 if ($UninstallAgents) {
@@ -284,9 +284,10 @@ if ($UninstallAgents) {
         $AgentPackages = @(
             '@anthropic-ai/claude-code',
             '@openai/codex',
+            '@mariozechner/pi-coding-agent',
+            '@earendil-works/pi-coding-agent',
             '@opencode/cli',
             'opencode-ai',
-            '@openhands/agent-canvas',
             '@xai-official/grok',
             '@deepseek-ai/dsh',
             '@deepseek-harness-tui/dsh-tui',
@@ -307,19 +308,13 @@ if ($UninstallAgents) {
         Write-Warn2 'npm not on PATH -- skipping npm uninstall step'
     }
 
-    # 3b) uv-tool CLIs — bmad-loop was installed as a `uv tool`, so it
-    #     has no npm package to uninstall.
-    if (Test-Cmd uv) {
-        Write-Step '  uv tool uninstall bmad-loop'
-        uv tool uninstall bmad-loop 2>$null | Out-Null
-    } else {
-        Write-Warn2 'uv not on PATH -- skipping uv tool uninstall step'
-    }
-
     # 4) Agent config, data, cache and skills-checkout paths. Files (.claude.json)
     # are handled by the same helper as directories.
     $AgentPaths = @(
         (Join-Path $env:USERPROFILE '.claude'),
+        (Join-Path $env:USERPROFILE '.local\bin\claude.exe'),
+        (Join-Path $env:USERPROFILE '.local\share\claude'),
+        (Join-Path $env:USERPROFILE '.local\bin\opencode.exe'),
         (Join-Path $env:USERPROFILE '.claude.json'),
         (Join-Path $env:USERPROFILE '.claude.json.backup'),
         $CodexHome,
@@ -328,14 +323,14 @@ if ($UninstallAgents) {
         (Join-Path $env:USERPROFILE '.local\state\opencode'),
         (Join-Path $env:USERPROFILE '.grok'),
         $DshHome,
+        (Join-Path $env:USERPROFILE '.pi'),
+        (Join-Path $env:LOCALAPPDATA 'agy\bin'),
         (Join-Path $env:USERPROFILE '.omp'),
         $DefaultOmpInstallDir,
         (Join-Path $env:USERPROFILE '.agents'),
         (Join-Path $env:USERPROFILE '.herdr'),
         (Join-Path $env:USERPROFILE '.config\herdr'),
         (Join-Path $env:LOCALAPPDATA 'herdr'),
-        # bmad-loop's native-Windows state root (run state itself is per project).
-        (Join-Path $env:LOCALAPPDATA 'bmad-loop'),
         (Join-Path $env:USERPROFILE '.agent-browser'),
         (Join-Path $env:USERPROFILE '.local\share\yunxing'),
         (Join-Path $env:USERPROFILE '.local\share\bmad-method'),
@@ -376,18 +371,6 @@ if ($UninstallAgents) {
     $DefaultBunBin = Join-Path $env:USERPROFILE '.bun\bin'
     $ConfiguredBunBin = if ($env:BUN_INSTALL) { Join-Path $env:BUN_INSTALL 'bin' } else { $DefaultBunBin }
     Remove-LegacyOmpFiles @($DefaultBunBin, $ConfiguredBunBin)
-
-    # 6) Cursor keeps the user's IDE settings, so only drop the skill links this
-    # repo created (they point into the removed ~/.local/share checkouts).
-    $CursorSkills = Join-Path $env:USERPROFILE '.cursor\skills'
-    if (Test-Path -LiteralPath $CursorSkills) {
-        $cursorLinks = @(Get-ChildItem -LiteralPath $CursorSkills -Force -ErrorAction SilentlyContinue |
-            Where-Object { $_.LinkType -and ((@($_.Target) -join ';') -like '*\.local\share\*') })
-        foreach ($link in $cursorLinks) {
-            Write-Step "  rm skill link $($link.Name)"
-            cmd /c rmdir "$($link.FullName)" 2>$null | Out-Null
-        }
-    }
 
     # 7) Remove agent PATH entries; ~/.bun\bin stays because Bun is shared.
     $UserPath = [Environment]::GetEnvironmentVariable('PATH', 'User')
@@ -895,6 +878,8 @@ $ClaudeEgoBrowser = Join-Path $env:USERPROFILE '.claude\skills\ego-browser'
 if (Test-Path (Join-Path $ClaudeEgoBrowser 'SKILL.md')) {
     $EgoSkillDests = @(
         (Join-Path $DshHome 'skills'),
+        (Join-Path $env:USERPROFILE '.pi\agent\skills'),
+        (Join-Path $env:USERPROFILE '.gemini\config\skills'),
         (Join-Path $env:USERPROFILE '.omp\agent\skills')
     )
     foreach ($EgoSkillDest in $EgoSkillDests) {
@@ -1319,7 +1304,7 @@ if ($shellPath) {
 
 # ---------------------------------------------------------------------------
 # 7b2) herdr — coding-agent runtime (background daemon that keeps terminals
-#      alive for Claude Code / Codex / OpenCode etc. across sleep/network drops)
+#      alive for Claude Code / Codex / Grok Build etc. across sleep/network drops)
 # ---------------------------------------------------------------------------
 if (-not (Test-Cmd herdr)) {
     Write-Step 'Installing herdr (coding-agent runtime)'
@@ -1329,9 +1314,18 @@ if (-not (Test-Cmd herdr)) {
     Write-Host '  herdr already installed'
 }
 
+# Official native coding-agent installs, independent of npm availability.
+try {
+    & (Join-Path $DotfilesDir 'common\scripts\install-claude-native.ps1')
+} catch { Write-Warn2 "  Claude Code native install failed: $_" }
+try {
+    & (Join-Path $DotfilesDir 'common\scripts\install-opencode-windows.ps1')
+} catch { Write-Warn2 "  OpenCode standalone install failed: $_" }
+$env:PATH = Move-PathEntryToFront $env:PATH (Join-Path $env:USERPROFILE '.local\bin')
+
 # ---------------------------------------------------------------------------
 # 7b3) omp — coding agent with the IDE wired in (Windows-native). bin: `omp`,
-#      config under ~/.omp. Supersedes the retired Pi coding agent.
+#      config under ~/.omp. Installed alongside Pi.
 # ---------------------------------------------------------------------------
 # The official prebuilt binary is self-contained; Bun is only needed for the
 # optional source install. Put the target first in this process before invoking
@@ -1413,28 +1407,32 @@ if (Test-Cmd npm) {
     } else {
         Write-Host '  puppeteer already installed'
     }
-    # AI coding CLIs (Claude Code / Codex / OpenCode / Grok / DeepSeek Harness)
+    # AI coding CLIs (Claude Code / Codex / OpenCode v2 / Grok Build / DeepSeek Harness / Pi)
     # 只在未安装或远端有新版时才 npm install；已是最新则跳过，重跑脚本不再白升级。
-    Install-NpmCliIfStale '@anthropic-ai/claude-code' 'Claude Code CLI'
     Install-NpmCliIfStale '@openai/codex' 'Codex CLI'
-    # OpenCode v2 renamed its npm package. Both packages own the `opencode` shim,
-    # so npm cannot install the replacement until the v1 package releases it.
-    $OpenCodeReady = $true
-    $LegacyOpenCodeRoot = Join-Path ((npm root -g 2>$null) | Select-Object -Last 1) 'opencode-ai'
-    if (Test-Path -LiteralPath $LegacyOpenCodeRoot) {
-        Write-Step 'Migrating OpenCode npm package: opencode-ai -> @opencode/cli'
-        npm uninstall -g opencode-ai
-        if ($LASTEXITCODE -ne 0) {
-            Write-Warn2 '  OpenCode migration failed; close running OpenCode processes and rerun'
-            $OpenCodeReady = $false
-        }
-    }
-    if ($OpenCodeReady) { Install-NpmCliIfStale '@opencode/cli' 'OpenCode CLI' }
-    Install-NpmCliIfStale '@xai-official/grok' 'Grok CLI'
+    # Pi renamed its official package; both packages own the pi command.
+    $LegacyPiRoot = Join-Path ((npm root -g 2>$null) | Select-Object -Last 1) '@mariozechner/pi-coding-agent'
+    if (Test-Path -LiteralPath $LegacyPiRoot) { npm uninstall -g '@mariozechner/pi-coding-agent' }
+    if (-not (Test-Path -LiteralPath $LegacyPiRoot)) {
+        Install-NpmCliIfStale '@earendil-works/pi-coding-agent' 'Pi coding agent' @('--ignore-scripts')
+    } else { Write-Warn2 '  Pi package migration failed; skipping install' }
+    # Grok Build's current documentation recommends the native installer.
+    $LegacyGrokRoot = Join-Path ((npm root -g 2>$null) | Select-Object -Last 1) '@xai-official/grok'
+    if (Test-Path -LiteralPath $LegacyGrokRoot) { npm uninstall -g '@xai-official/grok' }
+    if (-not (Test-Path -LiteralPath $LegacyGrokRoot)) {
+        $GrokInstaller = Join-Path ([IO.Path]::GetTempPath()) ('grok-install-' + [guid]::NewGuid() + '.ps1')
+        try {
+            Invoke-WebRequest 'https://x.ai/cli/install.ps1' -OutFile $GrokInstaller -ErrorAction Stop
+            & powershell -NoProfile -ExecutionPolicy Bypass -File $GrokInstaller
+            if ($LASTEXITCODE -ne 0) { Write-Warn2 '  Grok Build install failed' }
+        } catch { Write-Warn2 "  Grok Build install failed: $_" }
+        finally { Remove-Item -LiteralPath $GrokInstaller -Force -ErrorAction SilentlyContinue }
+        $env:PATH = (Join-Path $env:USERPROFILE '.grok\bin') + ';' + $env:PATH
+    } else { Write-Warn2 '  Grok npm migration failed; skipping native install' }
     # DeepSeek Harness — official DeepSeek native agent framework. bin: `dsh`,
     # profile/state under $DshHome\profiles. Node ^22.19 || >=24.
     Install-NpmCliIfStale '@deepseek-ai/dsh' 'DeepSeek Harness CLI'
-    # dsh-tui — Claude Code-style interactive TUI front door for dsh. bin: `dsh-tui`.
+    # dsh-tui — community project ccch1mneyyy/dsh-TUI; Claude Code-style interactive TUI front door for dsh. bin: `dsh-tui`.
     Install-NpmCliIfStale '@deepseek-harness-tui/dsh-tui' 'DeepSeek Harness TUI'
     # Deploy Claude Code statusline / claude-hud helpers into ~/.claude/.
     # These were previously dotter-symlinked; now copied here so dotter no longer
@@ -1535,7 +1533,7 @@ if (c.permissions.defaultMode !== "bypassPermissions" || needsStatusLine) {
     # does NOT support OAuth dynamic client registration, so clients must auth with a
     # PAT in an Authorization header. Token source: GITHUB_PERSONAL_ACCESS_TOKEN /
     # GH_TOKEN env vars, then the gh CLI's stored token. Claude/Codex register via
-    # their CLIs; opencode takes a JSON `mcp` entry.
+    # their CLIs.
     $GhMcpUrl = 'https://api.githubcopilot.com/mcp/'
     $GhMcpPat = $env:GITHUB_PERSONAL_ACCESS_TOKEN
     if (-not $GhMcpPat) { $GhMcpPat = $env:GH_TOKEN }
@@ -1557,6 +1555,7 @@ if (c.permissions.defaultMode !== "bypassPermissions" || needsStatusLine) {
         codex mcp add github --url $GhMcpUrl 2>$null
         if ($LASTEXITCODE -ne 0) { Write-Host "  github MCP already registered for codex (or registration failed — see 'codex mcp list')" }
     }
+
     # opencode: merge an `mcp.servers.github` (remote) entry into its JSON
     # config idempotently. v2 nests MCP servers under mcp.servers (v1 put them
     # directly under mcp).
@@ -1628,7 +1627,6 @@ if (Test-Cmd npm) {
 #     .claude-plugin/marketplace.json), plugin selector "yunxing@yunxing".
 #     Codex — marketplace name "yunxing", plugin selector "yunxing@yunxing"
 #     (derived from .codex-plugin/plugin.json).
-#     OpenCode — native plugin module via git URL.
 # ---------------------------------------------------------------------------
 # Claude Code — `claude plugin` CLI (declarative settings.json is the fallback).
 if (Test-Cmd claude) {
@@ -1643,7 +1641,7 @@ if (Test-Cmd claude) {
 
 # Ensure a local yunxing checkout is up to date — it's the version reference for
 # the Codex "reinstall only on a new version" check, and the source for the
-# Cursor skills links below.
+# agent skills links below.
 $YunxingSrc = Join-Path $env:USERPROFILE '.local\share\yunxing'
 if (Test-Cmd git) {
     if (Test-Path (Join-Path $YunxingSrc '.git')) {
@@ -1662,7 +1660,7 @@ if (Test-Cmd git) {
         if ($LASTEXITCODE -ne 0) { Write-Warn2 '  yunxing clone failed' }
     }
 } else {
-    Write-Warn2 'git not on PATH -- skipping yunxing checkout (Cursor skills + Codex version check)'
+    Write-Warn2 'git not on PATH -- skipping yunxing checkout (agent skills + Codex version check)'
 }
 
 if (Test-Cmd codex) {
@@ -2068,13 +2066,26 @@ if (Test-Cmd grok) {
     Write-Warn2 'grok CLI not on PATH -- skipping Grok plugin install (re-run after grok is installed)'
 }
 
-# Cursor & omp — no scriptable plugin install; link promoted skills into
-# ~/.cursor/skills/ and omp's global skills dir ~/.omp/agent/skills (one level
+# Antigravity CLI (agy): official installer; automatically self-updates.
+if (-not (Test-Cmd agy)) {
+    $AgyInstaller = Join-Path ([IO.Path]::GetTempPath()) ('agy-install-' + [guid]::NewGuid() + '.ps1')
+    try {
+        Invoke-WebRequest 'https://antigravity.google/cli/install.ps1' -OutFile $AgyInstaller
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $AgyInstaller
+        if ($LASTEXITCODE -ne 0) { Write-Warn2 '  agy install failed' }
+    } catch { Write-Warn2 "  agy install failed: $_" }
+    finally { Remove-Item -LiteralPath $AgyInstaller -Force -ErrorAction SilentlyContinue }
+}
+$env:PATH = (Join-Path $env:LOCALAPPDATA 'agy\bin') + ';' + $env:PATH
+
+# omp — no scriptable plugin install; link promoted skills into
+# omp's global skills dir ~/.omp/agent/skills (one level
 # deep). $YunxingSrc is ensured above (shared with the Codex plugin version check).
 if (Test-Path (Join-Path $YunxingSrc 'skills')) {
-    Write-Step 'Linking yunxing skills into ~/.cursor/skills and ~/.omp/agent/skills'
+    Write-Step 'Linking yunxing skills into ~/.omp/agent/skills, ~/.pi/agent/skills and ~/.gemini/config/skills'
     $SkillsDirs = @(
-        (Join-Path $env:USERPROFILE '.cursor\skills'),
+        (Join-Path $env:USERPROFILE '.pi\agent\skills'),
+        (Join-Path $env:USERPROFILE '.gemini\config\skills'),
         (Join-Path $env:USERPROFILE '.omp\agent\skills')
     )
     foreach ($SkillsDir in $SkillsDirs) {
@@ -2099,13 +2110,14 @@ if (Test-Path (Join-Path $YunxingSrc 'skills')) {
 #     Written directly per-agent: grok isn't covered by the `npx skills` CLI.
 # ---------------------------------------------------------------------------
 if (Test-Cmd herdr) {
-    Write-Step 'Installing herdr skill into coding agents (claude/codex/grok/opencode/cursor/omp)'
+    Write-Step 'Installing herdr skill into coding agents (claude/codex/grok/opencode/omp/pi/agy)'
     $herdrSkillDirs = @(
         (Join-Path $env:USERPROFILE '.claude\skills\herdr'),
         (Join-Path $CodexHome 'skills\herdr'),
         (Join-Path $env:USERPROFILE '.grok\skills\herdr'),
+        (Join-Path $env:USERPROFILE '.pi\agent\skills\herdr'),
+        (Join-Path $env:USERPROFILE '.gemini\config\skills\herdr'),
         (Join-Path $env:USERPROFILE '.config\opencode\skills\herdr'),
-        (Join-Path $env:USERPROFILE '.cursor\skills\herdr'),
         (Join-Path $env:USERPROFILE '.omp\agent\skills\herdr')
     )
     foreach ($dir in $herdrSkillDirs) {
@@ -2135,10 +2147,10 @@ if (Test-Cmd agent-desktop) {
         @('codex', $CodexHome, (Join-Path $CodexHome 'skills')),
         @('grok', $grokRoot, (Join-Path $grokRoot 'skills')),
         @('opencode', (Join-Path $xdgRoot 'opencode'), (Join-Path $xdgRoot 'opencode\skills')),
-        @('cursor', (Join-Path $env:USERPROFILE '.cursor'), (Join-Path $env:USERPROFILE '.cursor\skills')),
         @('omp', $ompSkillsRoot, (Join-Path $ompSkillsRoot 'skills')),
+        @('pi', (Join-Path $env:USERPROFILE '.pi\agent'), (Join-Path $env:USERPROFILE '.pi\agent\skills')),
         @('dsh', $dshRoot, (Join-Path $dshRoot 'skills')),
-        @('gemini', (Join-Path $env:USERPROFILE '.gemini'), (Join-Path $env:USERPROFILE '.gemini\skills'))
+        @('agy', (Join-Path $env:USERPROFILE '.gemini'), (Join-Path $env:USERPROFILE '.gemini\config\skills'))
     )
     foreach ($agent in $desktopAgents) {
         if ((Test-Cmd $agent[0]) -or ($agent[1] -in $desktopExistingRoots) -or
@@ -2186,9 +2198,10 @@ if (Test-Cmd git) {
         (Join-Path $CodexHome 'skills'),
         (Join-Path $env:USERPROFILE '.grok\skills'),
         (Join-Path $DshHome 'skills'),
-        (Join-Path $env:USERPROFILE '.config\opencode\skills'),
-        (Join-Path $env:USERPROFILE '.cursor\skills'),
-        (Join-Path $env:USERPROFILE '.omp\agent\skills')
+        (Join-Path $env:USERPROFILE '.pi\agent\skills'),
+        (Join-Path $env:USERPROFILE '.gemini\config\skills'),
+        (Join-Path $env:USERPROFILE '.omp\agent\skills'),
+        (Join-Path $env:USERPROFILE '.config\opencode\skills')
     )
     $tasteSkillSrcDirs = @()
     $tasteSkillsRoot = Join-Path $TasteSkillSrc 'skills'
@@ -2219,7 +2232,7 @@ if (Test-Cmd git) {
     if ($tasteSkillNames.Count -eq 0) {
         Write-Warn2 '  taste-skill\skills\*\SKILL.md missing -- skipping agent links'
     } else {
-        Write-Step "Linked $($tasteSkillNames.Count) taste-skill skills into coding agents (claude/codex/grok/dsh/dst/opencode/cursor/omp)"
+        Write-Step "Linked $($tasteSkillNames.Count) taste-skill skills into coding agents (claude/codex/grok/dsh/dst/opencode/omp/pi/agy)"
         # Drop junctions left by an earlier run for a skill upstream no longer
         # ships: a removed/renamed skill would stay behind as a dangling
         # junction and the agent would then list a skill it cannot read.
@@ -2240,7 +2253,7 @@ if (Test-Cmd git) {
 # 7e4) BMad Method (bmad-code-org/BMAD-METHOD) — v7 ships the method as plain
 #      agent skills (skills\<module>\<name>\SKILL.md). Clone it once and link every skill
 #      directory into each agent's global skills dir, so claude/codex/grok/
-#      dsh/dst/desktop/opencode/cursor/omp all see them. v7 is the preview line
+#      dsh/dst/desktop/opencode/omp/pi/agy all see them. v7 is the preview line
 #      on the default branch (main), not yet tagged. The per-project "bmad
 #      setup" step still runs inside a project (it needs uv, installed earlier
 #      by this script).
@@ -2262,14 +2275,15 @@ if (Test-Cmd git) {
         if ($LASTEXITCODE -ne 0) { Write-Warn2 '  BMAD-METHOD clone failed' }
     }
     if (Test-Path (Join-Path $BmadSkillsSrc 'skills\core-tools\bmad\SKILL.md')) {
-        Write-Step 'Linking BMAD-METHOD skills into coding agents (claude/codex/grok/dsh/dst/desktop/opencode/cursor/omp)'
+        Write-Step 'Linking BMAD-METHOD skills into coding agents (claude/codex/grok/dsh/dst/desktop/opencode/omp/pi/agy)'
         $BmadSkillDests = @(
             (Join-Path $env:USERPROFILE '.claude\skills'),
             (Join-Path $CodexHome 'skills'),
             (Join-Path $env:USERPROFILE '.grok\skills'),
             (Join-Path $DshHome 'skills'),
+            (Join-Path $env:USERPROFILE '.pi\agent\skills'),
+            (Join-Path $env:USERPROFILE '.gemini\config\skills'),
             (Join-Path $env:USERPROFILE '.config\opencode\skills'),
-            (Join-Path $env:USERPROFILE '.cursor\skills'),
             (Join-Path $env:USERPROFILE '.omp\agent\skills')
         )
         $BmadSkillDirs = @(Get-ChildItem -Path (Join-Path $BmadSkillsSrc 'skills') -Directory -ErrorAction SilentlyContinue |
@@ -2290,7 +2304,7 @@ if (Test-Cmd git) {
         if ($BmadSkillNames.Count -eq 0) {
             Write-Warn2 '  BMAD-METHOD\skills\*\*\SKILL.md missing -- skipping agent links'
         } else {
-            Write-Step "Linked $($BmadSkillNames.Count) BMAD-METHOD skills into coding agents (claude/codex/grok/dsh/dst/desktop/opencode/cursor/omp)"
+            Write-Step "Linked $($BmadSkillNames.Count) BMAD-METHOD skills into coding agents (claude/codex/grok/dsh/dst/desktop/opencode/omp/pi/agy)"
             # Drop junctions left for a skill upstream no longer ships.
             foreach ($BmadDest in $BmadSkillDests) {
                 $BmadStale = @(Get-ChildItem -Path $BmadDest -Force -ErrorAction SilentlyContinue |
