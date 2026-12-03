@@ -1,5 +1,6 @@
 # Official standalone CLI downloads linked from https://opencode.ai/docs/.
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'install-native-state.ps1')
 $nativeArch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
 $arch = switch ($nativeArch) {
     'AMD64' { 'x64' }
@@ -23,8 +24,16 @@ function ConvertTo-OpenCodeVersion ($Output) {
     $line = @($Output) | Select-Object -First 1
     ([string]$line).Trim() -replace '^(?:opencode\s+)?v?', ''
 }
-$installed = if (Test-Path -LiteralPath $exe) { ConvertTo-OpenCodeVersion @(& $exe --version 2>$null) } else { $null }
-$ready = $installed -and $LASTEXITCODE -eq 0 -and ([string]$installed).Trim() -eq $latest
+$ready = $false
+if (Test-Path -LiteralPath $exe) {
+    try {
+        $installed = ConvertTo-OpenCodeVersion @(& $exe --version 2>$null)
+        if ($LASTEXITCODE -ne 0 -or -not $installed -or (Get-NativeVersion $installed) -cne $installed) {
+            throw 'Invalid installed version'
+        }
+        $ready = (Compare-NativeVersion $installed $latest) -ge 0
+    } catch { throw "Cannot determine installed OpenCode version; preserving executable: $exe ($_)" }
+}
 $staging = Join-Path ([IO.Path]::GetTempPath()) ('opencode-install-' + [guid]::NewGuid())
 try {
     if ($ready) {

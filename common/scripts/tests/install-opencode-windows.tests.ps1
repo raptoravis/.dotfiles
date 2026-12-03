@@ -2,7 +2,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $helper = Join-Path $PSScriptRoot '..\install-opencode-windows.ps1'
 # Replace only the persistent PATH write in the isolated test copy.
-$helperSource = Get-Content -LiteralPath $helper -Raw
+. (Join-Path $PSScriptRoot '../install-native-state.ps1')
+$helperSource = (Get-Content -LiteralPath $helper -Raw).Replace(". (Join-Path `$PSScriptRoot 'install-native-state.ps1')", '')
 $tokens = $null; $parseErrors = $null
 $ast = [Management.Automation.Language.Parser]::ParseInput($helperSource, [ref]$tokens, [ref]$parseErrors)
 if ($parseErrors.Count) { throw ($parseErrors | Out-String) }
@@ -17,7 +18,7 @@ $savedProfile = $env:USERPROFILE
 $savedArch = $env:PROCESSOR_ARCHITECTURE
 $savedWowArch = $env:PROCESSOR_ARCHITEW6432
 try {
-    foreach ($case in @('ready', 'ready-prefixed', 'install', 'install-prefixed', 'wrong-version', 'migration-failed', 'bad-url', 'locked-destination', 'cleanup-retry', 'cleanup-failed', 'wrong-version-cleanup-failed', 'success-cleanup-failed')) {
+    foreach ($case in @('ready', 'ready-prefixed', 'installed-newer', 'installed-version-failed', 'install', 'install-prefixed', 'wrong-version', 'migration-failed', 'bad-url', 'locked-destination', 'cleanup-retry', 'cleanup-failed', 'wrong-version-cleanup-failed', 'success-cleanup-failed')) {
         & {
             $global:TestOpenCodecase = $case
             $global:TestOpenCodedownloads = 0
@@ -31,14 +32,16 @@ try {
             $env:PROCESSOR_ARCHITEW6432 = ''
             New-Item -ItemType Directory -Force -Path (Join-Path $root '.local\bin'), (Join-Path $root 'npm\@opencode\cli') | Out-Null
             $native = Join-Path $root '.local\bin\opencode.exe'
-            if ($case -like 'ready*') { Set-Content -LiteralPath $native -Value 'mock' }
+            if ($case -like 'ready*' -or $case -like 'installed-*') { Set-Content -LiteralPath $native -Value 'mock' }
             elseif (Test-Path -LiteralPath $native) { Remove-Item -LiteralPath $native }
             $global:TestOpenCodenativeCalls = 0
             Set-Item -LiteralPath "Function:$native" -Value {
                 $global:TestOpenCodenativeCalls++
                 if ($global:TestOpenCodecase -ne 'success-cleanup-failed' -and
-                    ($global:TestOpenCodecase -notlike 'ready*' -or $global:TestOpenCodenativeCalls -gt 1)) { throw 'VALIDATED_BEFORE_PATH_WRITE' }
+                    (($global:TestOpenCodecase -notlike 'ready*' -and $global:TestOpenCodecase -notlike 'installed-*') -or $global:TestOpenCodenativeCalls -gt 1)) { throw 'VALIDATED_BEFORE_PATH_WRITE' }
                 $global:LASTEXITCODE = 0
+                if ($global:TestOpenCodecase -eq 'installed-version-failed') { $global:LASTEXITCODE = 1; return 'unreadable' }
+                if ($global:TestOpenCodecase -eq 'installed-newer') { return '2.5.0' }
                 if ($global:TestOpenCodecase -eq 'ready-prefixed') { 'opencode v2.4.3' } else { '2.4.3' }
             }
             function npm {
@@ -92,6 +95,8 @@ try {
             $message = ''
             try { & $helperBlock | Out-Null } catch { $message = $_.Exception.Message }
             switch ($case) {
+                'installed-newer' { if ($global:TestOpenCodedownloads -ne 0 -or $message -ne 'VALIDATED_BEFORE_PATH_WRITE' -or (Get-Content -LiteralPath $native) -ne 'mock') { throw "installed-newer failed: $message" } }
+                'installed-version-failed' { if ($global:TestOpenCodedownloads -ne 0 -or $global:TestOpenCodeuninstalls -ne 0 -or $message -notlike '*Cannot determine installed OpenCode version*' -or (Get-Content -LiteralPath $native) -ne 'mock') { throw "installed-version-failed failed: $message" } }
                 'ready' { if ($global:TestOpenCodedownloads -ne 0 -or $message -ne 'VALIDATED_BEFORE_PATH_WRITE') { throw "ready failed: $message" } }
                 'install' { if ($global:TestOpenCodedownloads -ne 1 -or $global:TestOpenCodeuninstalls -ne 1 -or $message -ne 'VALIDATED_BEFORE_PATH_WRITE') { throw "install failed: $message" } }
                 'wrong-version' { if ($global:TestOpenCodeuninstalls -ne 0 -or $message -notlike '*version validation failed*') { throw "version check failed: $message" } }

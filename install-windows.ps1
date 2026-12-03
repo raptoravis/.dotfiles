@@ -114,88 +114,8 @@ while (`$paths.Count -gt 0) {
 }
 # 安装/升级一个 npm 全局 CLI。`npm install -g` 不看已装版本、每次都拉 latest 重装，
 # 已是最新也白跑。这里先比 installed vs latest：未安装或远端有新版才真正 install。
-function Test-SemverLt($a, $b) {
-    # A < B (npm semver) 判断。用 node 比较（npm 依赖 node），预发布标签也能正确排序，
-    # 避免把「本地比 latest 新」误判成可升级。
-    $js = 'const n = (v) => {
-      const m = String(v).replace(/^v/, "").split("-");
-      return { core: m[0].split(".").map((x) => +x || 0), pre: m[1] ? m[1].split(".") : [] };
-    };
-    const a = n(process.argv[1]), b = n(process.argv[2]);
-    for (let i = 0; i < 3; i++) { const d = a.core[i] - b.core[i]; if (d) process.exit(d < 0 ? 0 : 1); }
-    const cmp = (x, y) => {
-      for (let i = 0; i < Math.max(x.length, y.length); i++) {
-        if (x[i] === undefined) return -1;
-        if (y[i] === undefined) return 1;
-        if (x[i] === y[i]) continue;
-        const xn = /^\d+$/.test(x[i]), yn = /^\d+$/.test(y[i]);
-        if (xn && yn) return (+x[i]) - (+y[i]);
-        if (xn) return -1;
-        if (yn) return 1;
-        return x[i] < y[i] ? -1 : 1;
-      }
-      return 0;
-    };
-    if (a.pre.length === 0 && b.pre.length === 0) process.exit(1);
-    if (a.pre.length === 0) process.exit(1);
-    if (b.pre.length === 0) process.exit(0);
-    process.exit(cmp(a.pre, b.pre) < 0 ? 0 : 1);'
-    node -e $js $a $b 2>$null | Out-Null
-    return ($LASTEXITCODE -eq 0)
-}
-function Test-SemverSafeUpgrade($a, $b) {
-    # A→B 是否安全自动升级：B 非预发布，且仅同 minor 的 patch 级（0.x 的 minor 视为破坏性）。
-    # 预发布 latest 与跨 minor/major 的跳跃对其他 CLI 判为不安全。
-    $js = 'const n = (v) => {
-      const m = String(v).replace(/^v/, "").split("-");
-      return { core: m[0].split(".").map((x) => +x || 0), pre: m[1] };
-    };
-    const a = n(process.argv[1]), b = n(process.argv[2]);
-    if (b.pre) process.exit(1);
-    if (a.core[0] !== b.core[0]) process.exit(1);
-    if (a.core[0] === 0 && a.core[1] !== b.core[1]) process.exit(1);
-    process.exit(0);'
-    node -e $js $a $b 2>$null | Out-Null
-    return ($LASTEXITCODE -eq 0)
-}
-function Install-NpmCliIfStale ($pkg, $label, [string[]]$InstallArgs = @()) {
-    $inst = npm list -g --depth=0 $pkg 2>$null | ForEach-Object { if ($_ -match '@([^@]+)$') { $matches[1] } } | Select-Object -First 1
-    # Interrupted installs can leave a package directory without package.json/version.
-    # Let npm remove that partial state before retrying instead of colliding with it.
-    if (-not $inst) {
-        $npmRoot = ((npm root -g 2>$null) | Select-Object -Last 1)
-        $packageRoot = if ($npmRoot) { Join-Path $npmRoot.Trim() $pkg } else { $null }
-        if ($packageRoot -and (Test-Path -LiteralPath $packageRoot)) {
-            Write-Step "Repairing incomplete $label install ($pkg)"
-            npm uninstall -g $pkg
-            if ($LASTEXITCODE -ne 0) {
-                Write-Warn2 "  could not remove incomplete $label install; close running $label processes and rerun"
-                return
-            }
-        }
-    }
-    if (-not $inst) {
-        Write-Step "Installing $label ($pkg)"
-        npm install -g $pkg @InstallArgs
-        if ($LASTEXITCODE -ne 0) { Write-Warn2 "  $label install failed" }
-        return
-    }
-    $latest = ((npm view $pkg version 2>$null) | Select-Object -Last 1)
-    if ($latest) { $latest = $latest.Trim() }
-    if ($latest -and (Test-SemverLt $inst $latest)) {
-        if ($pkg -in @('@deepseek-ai/dsh', '@deepseek-harness-tui/dsh-tui') -or (Test-SemverSafeUpgrade $inst $latest)) {
-            Write-Step "Upgrading $label ($pkg): $inst -> $latest"
-            npm install -g $pkg @InstallArgs
-            if ($LASTEXITCODE -ne 0) { Write-Warn2 "  $label upgrade failed" }
-        } else {
-            Write-Host "  $label ($pkg) @ $inst → $latest 跨 minor/major 或为预发布，跳过自动升级"
-        }
-    } elseif ($latest -and (Test-SemverLt $latest $inst)) {
-        Write-Host "  $label ($pkg) @ $inst 比 latest ($latest) 新，跳过"
-    } else {
-        Write-Host "  $label ($pkg) @ $inst 已是最新，跳过"
-    }
-}
+. (Join-Path $PSScriptRoot 'common\scripts\install-npm-cli.ps1')
+. (Join-Path $PSScriptRoot 'common\scripts\install-filesystem.ps1')
 function Test-Admin {
     ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
@@ -899,15 +819,10 @@ if (Test-Path (Join-Path $ClaudeEgoBrowser 'SKILL.md')) {
                     }
                     continue
                 }
-                # Delete only the link itself, including dangling links.
-                if ($ExistingEgoSkill.PSIsContainer) {
-                    [IO.Directory]::Delete($EgoSkillLink)
-                } else {
-                    [IO.File]::Delete($EgoSkillLink)
-                }
             }
-            New-Item -ItemType Junction -Path $EgoSkillLink -Target $ClaudeEgoBrowser -ErrorAction Stop | Out-Null
-            Write-Step "Linked ego-browser skill at $EgoSkillLink"
+            if (Set-SkillLink -Path $EgoSkillLink -Target $ClaudeEgoBrowser) {
+                Write-Step "Using ego-browser skill link at $EgoSkillLink"
+            }
         } catch {
             Write-Warn2 "  ego-browser skill link failed at ${EgoSkillLink}: $_"
         }
@@ -1362,8 +1277,7 @@ try {
     } else {
         Write-Step 'Installing omp (coding agent)'
     }
-    $OmpInstaller = irm 'https://omp.sh/install.ps1' -ErrorAction Stop
-    & ([scriptblock]::Create([string]$OmpInstaller)) -Binary
+    & (Join-Path $PSScriptRoot 'common\scripts\install-omp-native.ps1')
 
     if (-not (Test-Path -LiteralPath $OmpExe)) { throw "omp executable not found after install: $OmpExe" }
     $OmpVersion = & $OmpExe --version 2>$null
@@ -1394,22 +1308,22 @@ try {
 if (Test-Cmd npm) {
     if (-not (Test-Cmd hostc)) {
         Write-Step 'Installing hostc (edge tunnel CLI) via npm'
-        npm install -g hostc
+        Install-NpmCliIfMissing 'hostc'
         if ($LASTEXITCODE -ne 0) { Write-Warn2 '  hostc install failed' }
     }
     if (-not (Test-Cmd claude-mem)) {
         Write-Step 'Installing claude-mem via npm'
-        npm install -g claude-mem
+        Install-NpmCliIfMissing 'claude-mem'
         if ($LASTEXITCODE -ne 0) { Write-Warn2 '  claude-mem install failed' }
     }
     if (-not (Test-Cmd agent-browser)) {
         Write-Step 'Installing agent-browser (browser automation for AI agents) via npm'
-        npm install -g agent-browser
+        Install-NpmCliIfMissing 'agent-browser'
         if ($LASTEXITCODE -ne 0) { Write-Warn2 '  agent-browser install failed' }
     }
     if (-not (Test-Cmd agent-desktop)) {
         Write-Step 'Installing agent-desktop (desktop automation for AI agents) via npm'
-        npm install -g agent-desktop
+        Install-NpmCliIfMissing 'agent-desktop'
         if ($LASTEXITCODE -ne 0) { Write-Warn2 '  agent-desktop install failed' }
     }
     # One-time Chromium download for agent-browser (idempotent — skips if already present)
@@ -1420,31 +1334,18 @@ if (Test-Cmd npm) {
     }
     # puppeteer — browser automation library (includes Chromium). --ignore-scripts skips the
     # postinstall Chromium download (redundant: agent-browser above already ships Chromium).
-    $puppeteerGlobal = Join-Path (npm root -g 2>$null) 'puppeteer'
-    if (-not (Test-Path $puppeteerGlobal)) {
-        Write-Step 'Installing puppeteer (browser automation) via npm'
-        npm install -g puppeteer --ignore-scripts
-        if ($LASTEXITCODE -ne 0) { Write-Warn2 '  puppeteer install failed' }
-    } else {
-        Write-Host '  puppeteer already installed'
-    }
+    Install-NpmCliIfMissing 'puppeteer' @('--ignore-scripts')
     # AI coding CLIs (Claude Code / Codex / OpenCode v2 / Grok Build / DeepSeek Harness / Pi)
     # 只在未安装或远端有新版时才 npm install；已是最新则跳过，重跑脚本不再白升级。
     Install-NpmCliIfStale '@openai/codex' 'Codex CLI'
     # Pi renamed its official package; both packages own the pi command.
-    $LegacyPiRoot = Join-Path ((npm root -g 2>$null) | Select-Object -Last 1) '@mariozechner/pi-coding-agent'
-    if (Test-Path -LiteralPath $LegacyPiRoot) { npm uninstall -g '@mariozechner/pi-coding-agent' }
-    if (-not (Test-Path -LiteralPath $LegacyPiRoot)) {
+    if (Move-LegacyNpmPackage '@mariozechner/pi-coding-agent') {
         Install-NpmCliIfStale '@earendil-works/pi-coding-agent' 'Pi coding agent' @('--ignore-scripts')
-    } else { Write-Warn2 '  Pi package migration failed; skipping install' }
-    # Grok Build's current documentation recommends the native installer.
-    $LegacyGrokRoot = Join-Path ((npm root -g 2>$null) | Select-Object -Last 1) '@xai-official/grok'
-    if (Test-Path -LiteralPath $LegacyGrokRoot) { npm uninstall -g '@xai-official/grok' }
-    if (-not (Test-Path -LiteralPath $LegacyGrokRoot)) {
-        try {
-            & (Join-Path $PSScriptRoot 'common\scripts\install-grok-native.ps1')
-        } catch { Write-Warn2 "  Grok Build install failed: $_" }
-    } else { Write-Warn2 '  Grok npm migration failed; skipping native install' }
+    }
+    if (Move-LegacyNpmPackage '@xai-official/grok') {
+        try { & (Join-Path $PSScriptRoot 'common\scripts\install-grok-native.ps1') }
+        catch { Write-Warn2 "  Grok Build install failed: $_" }
+    }
     # DeepSeek Harness — official DeepSeek native agent framework. bin: `dsh`,
     # profile/state under $DshHome\profiles. Node ^22.19 || >=24.
     Install-NpmCliIfStale '@deepseek-ai/dsh' 'DeepSeek Harness CLI'
@@ -1630,7 +1531,7 @@ if (Test-Cmd npm) {
     }
     if (-not $pnpmOk) {
         Write-Step 'Installing standalone pnpm via npm'
-        npm install -g pnpm
+        Install-NpmCliIfMissing 'pnpm'
         if ($LASTEXITCODE -ne 0) { Write-Warn2 '  pnpm install failed' }
     }
 } else {
@@ -1692,19 +1593,7 @@ if (Test-Cmd claude) {
 $YunxingSrc = Join-Path $env:USERPROFILE '.local\share\yunxing'
 $YunxingFresh = $false
 if (Test-Cmd git) {
-    if (Test-Path (Join-Path $YunxingSrc '.git')) {
-        Write-Step 'Updating yunxing checkout'
-        git -C $YunxingSrc pull --ff-only --quiet
-        $YunxingFresh = $LASTEXITCODE -eq 0
-        if (-not $YunxingFresh) { Write-Warn2 '  yunxing pull failed; preserving checkout and skipping freshness-dependent changes' }
-    }
-    if (-not (Test-Path (Join-Path $YunxingSrc '.git'))) {
-        Write-Step 'Cloning yunxing checkout'
-        New-Item -ItemType Directory -Force -Path (Split-Path $YunxingSrc) | Out-Null
-        git clone --depth=1 --quiet https://github.com/raptoravis/yunxing.git $YunxingSrc
-        $YunxingFresh = $LASTEXITCODE -eq 0
-        if ($LASTEXITCODE -ne 0) { Write-Warn2 '  yunxing clone failed' }
-    }
+    $YunxingFresh = Update-SkillCheckout -Url 'https://github.com/raptoravis/yunxing.git' -Destination $YunxingSrc
 } else {
     Write-Warn2 'git not on PATH -- skipping yunxing checkout (agent skills + Codex version check)'
 }
@@ -2106,8 +1995,8 @@ if (Test-Path (Join-Path $YunxingSrc 'skills')) {
             if (Test-Path $BucketDir) {
                 foreach ($skillDir in (Get-ChildItem -Directory $BucketDir)) {
                     $link = Join-Path $SkillsDir $skillDir.Name
-                    if (Test-Path $link) { cmd /c rmdir "$link" 2>$null }
-                    New-Item -ItemType Junction -Path $link -Target $skillDir.FullName | Out-Null
+
+                    Set-SkillLink -Path $link -Target $skillDir.FullName | Out-Null
                 }
             }
         }
@@ -2194,16 +2083,7 @@ if (Test-Cmd agent-desktop) {
 # ---------------------------------------------------------------------------
 $TasteSkillSrc = Join-Path $env:USERPROFILE '.local\share\taste-skill'
 if (Test-Cmd git) {
-    if (Test-Path (Join-Path $TasteSkillSrc '.git')) {
-        Write-Step 'Updating taste-skill checkout'
-        git -C $TasteSkillSrc pull --ff-only --quiet 2>$null
-        if ($LASTEXITCODE -ne 0) { Write-Warn2 '  taste-skill pull failed' }
-    } else {
-        Write-Step 'Cloning taste-skill checkout'
-        New-Item -ItemType Directory -Force -Path (Split-Path $TasteSkillSrc) | Out-Null
-        git clone --depth=1 --quiet https://github.com/Leonxlnx/taste-skill.git $TasteSkillSrc 2>$null
-        if ($LASTEXITCODE -ne 0) { Write-Warn2 '  taste-skill clone failed' }
-    }
+    $TasteFresh = Update-SkillCheckout -Url 'https://github.com/Leonxlnx/taste-skill.git' -Destination $TasteSkillSrc
     $tasteSkillAgentDirs = @(
         (Join-Path $env:USERPROFILE '.claude\skills'),
         (Join-Path $CodexHome 'skills'),
@@ -2233,11 +2113,7 @@ if (Test-Cmd git) {
         foreach ($dir in $tasteSkillAgentDirs) {
             New-Item -ItemType Directory -Force -Path $dir | Out-Null
             $link = Join-Path $dir $name
-            # `rmdir` drops a junction (dangling ones included) without touching
-            # its target — Remove-Item -Recurse would follow it and delete the
-            # shared checkout.
-            cmd /c rmdir "$link" 2>$null | Out-Null
-            New-Item -ItemType Junction -Path $link -Target $SkillDir.FullName | Out-Null
+            Set-SkillLink -Path $link -Target $SkillDir.FullName | Out-Null
         }
     }
     if ($tasteSkillNames.Count -eq 0) {
@@ -2247,12 +2123,14 @@ if (Test-Cmd git) {
         # Drop junctions left by an earlier run for a skill upstream no longer
         # ships: a removed/renamed skill would stay behind as a dangling
         # junction and the agent would then list a skill it cannot read.
-        foreach ($dir in $tasteSkillAgentDirs) {
-            $stale = @(Get-ChildItem -Path $dir -Force -ErrorAction SilentlyContinue |
-                Where-Object { $_.LinkType -eq 'Junction' -and (@($_.Target) -join ';') -like "$TasteSkillSrc\*" -and $tasteSkillNames -notcontains $_.Name })
-            foreach ($entry in $stale) {
-                cmd /c rmdir "$($entry.FullName)" 2>$null | Out-Null
-                Write-Step "  removed stale taste-skill link: $($entry.Name)"
+        if ($TasteFresh) {
+            foreach ($dir in $tasteSkillAgentDirs) {
+                $stale = @(Get-ChildItem -Path $dir -Force -ErrorAction SilentlyContinue |
+                    Where-Object { $_.LinkType -eq 'Junction' -and (@($_.Target) -join ';') -like "$TasteSkillSrc\*" -and $tasteSkillNames -notcontains $_.Name })
+                foreach ($entry in $stale) {
+                    [IO.Directory]::Delete($entry.FullName)
+                    Write-Step "  removed stale taste-skill link: $($entry.Name)"
+                }
             }
         }
     }
@@ -2271,20 +2149,7 @@ if (Test-Cmd git) {
 # ---------------------------------------------------------------------------
 $BmadSkillsSrc = Join-Path $env:USERPROFILE '.local\share\bmad-method'
 if (Test-Cmd git) {
-    if (Test-Path (Join-Path $BmadSkillsSrc '.git')) {
-        Write-Step 'Updating BMAD-METHOD checkout'
-        git -C $BmadSkillsSrc pull --ff-only --quiet 2>$null
-        if ($LASTEXITCODE -ne 0) {
-            Write-Warn2 '  BMAD-METHOD pull failed -- re-cloning'
-            Remove-Item -Recurse -Force $BmadSkillsSrc -ErrorAction SilentlyContinue
-        }
-    }
-    if (-not (Test-Path (Join-Path $BmadSkillsSrc '.git'))) {
-        Write-Step 'Cloning BMAD-METHOD checkout'
-        New-Item -ItemType Directory -Force -Path (Split-Path $BmadSkillsSrc) | Out-Null
-        git clone --depth=1 --branch main --quiet https://github.com/bmad-code-org/BMAD-METHOD.git $BmadSkillsSrc 2>$null
-        if ($LASTEXITCODE -ne 0) { Write-Warn2 '  BMAD-METHOD clone failed' }
-    }
+    $BmadFresh = Update-SkillCheckout -Url 'https://github.com/bmad-code-org/BMAD-METHOD.git' -Destination $BmadSkillsSrc -Branch 'main'
     if (Test-Path (Join-Path $BmadSkillsSrc 'skills\core-tools\bmad\SKILL.md')) {
         Write-Step 'Linking BMAD-METHOD skills into coding agents (claude/codex/grok/dsh/dst/desktop/opencode/omp/pi/agy)'
         $BmadSkillDests = @(
@@ -2306,10 +2171,7 @@ if (Test-Cmd git) {
             foreach ($BmadDest in $BmadSkillDests) {
                 New-Item -ItemType Directory -Force -Path $BmadDest | Out-Null
                 $BmadLink = Join-Path $BmadDest $BmadSkillDir.Name
-                # rmdir drops a junction (dangling ones included) without touching
-                # its target; Remove-Item -Recurse would follow it.
-                cmd /c rmdir "$BmadLink" 2>$null | Out-Null
-                New-Item -ItemType Junction -Path $BmadLink -Target $BmadSkillDir.FullName | Out-Null
+                Set-SkillLink -Path $BmadLink -Target $BmadSkillDir.FullName | Out-Null
             }
         }
         if ($BmadSkillNames.Count -eq 0) {
@@ -2317,12 +2179,14 @@ if (Test-Cmd git) {
         } else {
             Write-Step "Linked $($BmadSkillNames.Count) BMAD-METHOD skills into coding agents (claude/codex/grok/dsh/dst/desktop/opencode/omp/pi/agy)"
             # Drop junctions left for a skill upstream no longer ships.
-            foreach ($BmadDest in $BmadSkillDests) {
-                $BmadStale = @(Get-ChildItem -Path $BmadDest -Force -ErrorAction SilentlyContinue |
-                    Where-Object { $_.LinkType -eq 'Junction' -and (@($_.Target) -join ';') -like "$BmadSkillsSrc\*" -and $BmadSkillNames -notcontains $_.Name })
-                foreach ($BmadEntry in $BmadStale) {
-                    cmd /c rmdir "$($BmadEntry.FullName)" 2>$null | Out-Null
-                    Write-Step "  removed stale BMAD skill link: $($BmadEntry.Name)"
+            if ($BmadFresh) {
+                foreach ($BmadDest in $BmadSkillDests) {
+                    $BmadStale = @(Get-ChildItem -Path $BmadDest -Force -ErrorAction SilentlyContinue |
+                        Where-Object { $_.LinkType -eq 'Junction' -and (@($_.Target) -join ';') -like "$BmadSkillsSrc\*" -and $BmadSkillNames -notcontains $_.Name })
+                    foreach ($BmadEntry in $BmadStale) {
+                        [IO.Directory]::Delete($BmadEntry.FullName)
+                        Write-Step "  removed stale BMAD skill link: $($BmadEntry.Name)"
+                    }
                 }
             }
         }
@@ -2342,20 +2206,7 @@ if (Test-Cmd git) {
 $CodexAgentsSrc = Join-Path $env:USERPROFILE 'awesome-codex-subagents'
 $CodexAgentsDst = Join-Path $CodexHome 'agents'
 if (Test-Cmd git) {
-    if (Test-Path (Join-Path $CodexAgentsSrc '.git')) {
-        Write-Step 'Updating awesome-codex-subagents checkout'
-        git -C $CodexAgentsSrc pull --ff-only --quiet 2>$null
-        if ($LASTEXITCODE -ne 0) {
-            # pull failed — checkout is corrupt; drop it and re-clone below.
-            Write-Warn2 '  awesome-codex-subagents pull failed -- re-cloning'
-            Remove-Item -Recurse -Force $CodexAgentsSrc
-        }
-    }
-    if (-not (Test-Path (Join-Path $CodexAgentsSrc '.git'))) {
-        Write-Step "Cloning awesome-codex-subagents into $CodexAgentsSrc"
-        git clone --depth=1 --quiet https://github.com/VoltAgent/awesome-codex-subagents.git $CodexAgentsSrc 2>$null
-        if ($LASTEXITCODE -ne 0) { Write-Warn2 '  awesome-codex-subagents clone failed' }
-    }
+    $AgentsFresh = Update-SkillCheckout -Url 'https://github.com/VoltAgent/awesome-codex-subagents.git' -Destination $CodexAgentsSrc
     if (Test-Path (Join-Path $CodexAgentsSrc 'categories')) {
         Write-Step "Syncing Codex subagents into $CodexAgentsDst"
         New-Item -ItemType Directory -Force -Path $CodexAgentsDst | Out-Null

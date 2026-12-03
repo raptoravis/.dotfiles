@@ -42,6 +42,7 @@ for (const platform of ['mac', 'linux']) {
             const trace = path.join(fixture, 'trace');
             const setup = `set -euo pipefail
 DOTFILES_DIR=${quote(root.replaceAll('\\', '/'))}
+source "$DOTFILES_DIR/common/scripts/install-filesystem.sh"
 fixture=${quote(fixture.replaceAll('\\', '/'))}
 trace=${quote(trace.replaceAll('\\', '/'))}
 scenario=${quote(scenario)}

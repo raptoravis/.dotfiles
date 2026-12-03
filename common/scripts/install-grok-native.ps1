@@ -1,5 +1,6 @@
 # Check the small official channel pointer before downloading the native installer.
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'install-native-state.ps1')
 $binDir = if ($env:GROK_BIN_DIR) { $env:GROK_BIN_DIR } else { Join-Path $env:USERPROFILE '.grok\bin' }
 if (@($env:PATH -split ';') -notcontains $binDir) { $env:PATH = $binDir + ';' + $env:PATH }
 $channel = if ($env:GROK_CHANNEL) { $env:GROK_CHANNEL } else { 'stable' }
@@ -20,7 +21,7 @@ if (Test-Path -LiteralPath $exe -PathType Leaf) {
         $output = @(& $exe --version 2>$null)
         $exitCode = $LASTEXITCODE
         $version = [regex]::Match(($output -join "`n"), '(?m)^(?:grok\s+)?v?(\d+\.\d+\.\d+(?:-[A-Za-z0-9._]+)?)(?:\s|$)').Groups[1].Value
-        if ($exitCode -eq 0 -and $version -eq $target) {
+        if ($exitCode -eq 0 -and $version -and (Compare-NativeVersion $version $target) -ge 0) {
             Write-Host "  Grok $version already installed; skipping download"
             return
         }

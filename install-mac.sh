@@ -351,7 +351,8 @@ fi
 # ---------------------------------------------------------------------------
 # Use the self-contained official binary; Bun is only needed for source installs.
 log "Installing/updating omp (native binary)"
-(set -o pipefail; curl -fsSL https://omp.sh/install | sh -s -- --binary) || warn "  omp install failed"
+source "$DOTFILES_DIR/common/scripts/install-filesystem.sh"
+bash "$DOTFILES_DIR/common/scripts/install-omp-native.sh" || warn "  omp install failed"
 log "Installing/updating Claude Code (official native installer)"
 bash "$DOTFILES_DIR/common/scripts/install-claude-native.sh" || warn "  Claude Code native install failed"
 export PATH="$HOME/.local/bin:$PATH"
@@ -368,96 +369,22 @@ if command -v npm >/dev/null 2>&1; then
   # 已是最新则跳过。$1=pkg $2=显示名，其余参数透传给 npm install。
   # semver_lt A B — exit 0 if A < B (npm semver)，否则非 0。用 node（npm 依赖 node）比较，
   # 预发布标签（-rc/-alpha）也能正确排序，避免把「本地比 latest 新」误判成可升级。
-  semver_lt() {
-    node -e '
-      const n = (v) => {
-        const m = String(v).replace(/^v/, "").split("-");
-        return { core: m[0].split(".").map((x) => +x || 0), pre: m[1] ? m[1].split(".") : [] };
-      };
-      const a = n(process.argv[1]), b = n(process.argv[2]);
-      for (let i = 0; i < 3; i++) { const d = a.core[i] - b.core[i]; if (d) process.exit(d < 0 ? 0 : 1); }
-      const cmp = (x, y) => {
-        for (let i = 0; i < Math.max(x.length, y.length); i++) {
-          if (x[i] === undefined) return -1;
-          if (y[i] === undefined) return 1;
-          if (x[i] === y[i]) continue;
-          const xn = /^\d+$/.test(x[i]), yn = /^\d+$/.test(y[i]);
-          if (xn && yn) return (+x[i]) - (+y[i]);
-          if (xn) return -1;
-          if (yn) return 1;
-          return x[i] < y[i] ? -1 : 1;
-        }
-        return 0;
-      };
-      if (a.pre.length === 0 && b.pre.length === 0) process.exit(1);
-      if (a.pre.length === 0) process.exit(1);
-      if (b.pre.length === 0) process.exit(0);
-      process.exit(cmp(a.pre, b.pre) < 0 ? 0 : 1);
-    ' "$1" "$2" 2>/dev/null
-  }
-  # semver_safe_upgrade A B — exit 0 if A→B is a safe auto-upgrade: B is not a
-  # pre-release, and the bump stays within the same minor line (for 0.x the minor
-  # is breaking, so 0.x only auto-upgrades patch). Pre-release latest and any
-  # minor/major jump are treated as unsafe for other CLIs.
-  semver_safe_upgrade() {
-    node -e '
-      const n = (v) => {
-        const m = String(v).replace(/^v/, "").split("-");
-        return { core: m[0].split(".").map((x) => +x || 0), pre: m[1] };
-      };
-      const a = n(process.argv[1]), b = n(process.argv[2]);
-      if (b.pre) process.exit(1);
-      if (a.core[0] !== b.core[0]) process.exit(1);
-      if (a.core[0] === 0 && a.core[1] !== b.core[1]) process.exit(1);
-      process.exit(0);
-    ' "$1" "$2" 2>/dev/null
-  }
-  npm_install_if_stale() {
-    local pkg="$1" label="$2" inst latest
-    shift 2
-    inst=$(npm list -g --depth=0 "$pkg" 2>/dev/null | sed -nE 's/.*@([^@]+)$/\1/p' | head -1)
-    # Repair interrupted installs that left a package directory without a version.
-    if [[ -z "$inst" && -d "$(npm root -g 2>/dev/null)/$pkg" ]]; then
-      log "Repairing incomplete $label install ($pkg)"
-      npm uninstall -g "$pkg" || {
-        warn "  could not remove incomplete $label install; close running $label processes and rerun"
-        return
-      }
-    fi
-    if [[ -z "$inst" ]]; then
-      log "Installing $label ($pkg)"
-      npm install -g "$pkg" "$@" || warn "  $label install failed"
-      return
-    fi
-    latest=$(npm view "$pkg" version 2>/dev/null)
-    if [[ -n "$latest" ]] && semver_lt "$inst" "$latest"; then
-      if [[ "$pkg" == @deepseek-ai/dsh || "$pkg" == @deepseek-harness-tui/dsh-tui ]] || semver_safe_upgrade "$inst" "$latest"; then
-        log "Upgrading $label ($pkg): $inst -> $latest"
-        npm install -g "$pkg" "$@" || warn "  $label upgrade failed"
-      else
-        log "  $label ($pkg) @ $inst → $latest 跨 minor/major 或为预发布，跳过自动升级"
-      fi
-    elif [[ -n "$latest" ]] && semver_lt "$latest" "$inst"; then
-      log "  $label ($pkg) @ $inst 比 latest ($latest) 新，跳过"
-    else
-      log "  $label ($pkg) @ $inst 已是最新，跳过"
-    fi
-  }
+  source "$DOTFILES_DIR/common/scripts/install-npm-cli.sh"
   if ! command -v hostc >/dev/null 2>&1; then
     log "Installing hostc (edge tunnel CLI) via npm"
-    npm install -g hostc || warn "  hostc install failed"
+    npm_install_if_missing hostc || warn "  hostc install failed"
   fi
   if ! command -v claude-mem >/dev/null 2>&1; then
     log "Installing claude-mem via npm"
-    npm install -g claude-mem || warn "  claude-mem install failed"
+    npm_install_if_missing claude-mem || warn "  claude-mem install failed"
   fi
   if ! command -v agent-browser >/dev/null 2>&1; then
     log "Installing agent-browser (browser automation for AI agents) via npm"
-    npm install -g agent-browser || warn "  agent-browser install failed"
+    npm_install_if_missing agent-browser || warn "  agent-browser install failed"
   fi
   if ! command -v agent-desktop >/dev/null 2>&1; then
     log "Installing agent-desktop (desktop automation for AI agents) via npm"
-    npm install -g agent-desktop || warn "  agent-desktop install failed"
+    npm_install_if_missing agent-desktop || warn "  agent-desktop install failed"
   fi
   # One-time Chromium download for agent-browser (idempotent — skips if already present)
   if command -v agent-browser >/dev/null 2>&1; then
@@ -466,42 +393,27 @@ if command -v npm >/dev/null 2>&1; then
   fi
   # puppeteer — browser automation library (includes Chromium). --ignore-scripts skips the
   # postinstall Chromium download (redundant: agent-browser above already ships Chromium).
-  if [ ! -d "$(npm root -g 2>/dev/null)/puppeteer" ]; then
-    log "Installing puppeteer (browser automation) via npm"
-    npm install -g puppeteer --ignore-scripts || warn "  puppeteer install failed"
-  else
-    log "puppeteer already installed"
-  fi
+  npm_install_if_missing puppeteer --ignore-scripts || warn "  puppeteer inspection/install failed"
 
   # AI coding CLIs (Claude Code / Codex / OpenCode v2 / Grok Build / DeepSeek Harness / Pi)
   # 只在未安装或远端有新版时才 npm install；已是最新则跳过，重跑脚本不再白升级。
-  npm_install_if_stale @openai/codex "Codex CLI"
+  npm_install_if_stale @openai/codex "Codex CLI" || warn "  Codex CLI install skipped or failed"
   # Pi renamed its official package; both packages own the pi command.
-  legacy_pi="$(npm root -g 2>/dev/null)/@mariozechner/pi-coding-agent"
-  if [ -d "$legacy_pi" ]; then npm uninstall -g @mariozechner/pi-coding-agent || warn "  Pi migration failed"; fi
-  if [ ! -d "$legacy_pi" ]; then
-    npm_install_if_stale @earendil-works/pi-coding-agent "Pi coding agent" --ignore-scripts
+  if npm_migrate_legacy @mariozechner/pi-coding-agent; then
+    npm_install_if_stale @earendil-works/pi-coding-agent "Pi coding agent" --ignore-scripts || warn "  Pi install skipped or failed"
   fi
-  # OpenCode v2 renamed its npm package; remove v1 first because both own `opencode`.
-  if [[ -d "$(npm root -g 2>/dev/null)/opencode-ai" ]]; then
-    log "Migrating OpenCode npm package: opencode-ai -> @opencode/cli"
-    npm uninstall -g opencode-ai || warn "  OpenCode migration failed; close running OpenCode processes and rerun"
+  if npm_migrate_legacy opencode-ai; then
+    npm_install_if_stale @opencode/cli "OpenCode CLI" || warn "  OpenCode install skipped or failed"
   fi
-  if [[ ! -d "$(npm root -g 2>/dev/null)/opencode-ai" ]]; then
-    npm_install_if_stale @opencode/cli "OpenCode CLI"
-  fi
-  # Grok Build's current documentation recommends the native installer.
-  legacy_grok="$(npm root -g 2>/dev/null)/@xai-official/grok"
-  if [ -d "$legacy_grok" ]; then npm uninstall -g @xai-official/grok || warn "  Grok migration failed"; fi
-  if [ ! -d "$legacy_grok" ]; then
+  if npm_migrate_legacy @xai-official/grok; then
     bash "$DOTFILES_DIR/common/scripts/install-grok-native.sh" || warn "  Grok Build install failed"
     export PATH="${GROK_BIN_DIR:-$HOME/.grok/bin}:$HOME/.local/bin:$PATH"
   fi
   # DeepSeek Harness — official DeepSeek native agent framework. bin: `dsh`,
   # profile/state under ${DSH_HOME:-~/.dsh}/profiles. Node ^22.19 || >=24.
-  npm_install_if_stale @deepseek-ai/dsh "DeepSeek Harness CLI"
+  npm_install_if_stale @deepseek-ai/dsh "DeepSeek Harness CLI" || warn "  DeepSeek Harness CLI install skipped or failed"
   # dsh-tui — community project ccch1mneyyy/dsh-TUI; Claude Code-style interactive TUI front door for dsh. bin: `dsh-tui`.
-  npm_install_if_stale @deepseek-harness-tui/dsh-tui "DeepSeek Harness TUI"
+  npm_install_if_stale @deepseek-harness-tui/dsh-tui "DeepSeek Harness TUI" || warn "  DeepSeek Harness TUI install skipped or failed"
   # Deploy Claude Code statusline / claude-hud helpers into ~/.claude/.
   # These were previously dotter-symlinked; now copied here so dotter no longer
   # manages coding-agent config. Generated settings.json (aicodingagentconfig.py)
@@ -663,7 +575,7 @@ fi
 if command -v npm >/dev/null 2>&1; then
   if ! pnpm --version >/dev/null 2>&1; then
     log "Installing standalone pnpm via npm"
-    npm install -g pnpm || warn "  pnpm install failed"
+    npm_install_if_missing pnpm || warn "  pnpm install failed"
   else
     log "pnpm: $(pnpm --version 2>/dev/null)"
   fi
@@ -709,20 +621,7 @@ fi
 YUNXING_SRC="${XDG_DATA_HOME:-$HOME/.local/share}/yunxing"
 yunxing_fresh=0
 if command -v git >/dev/null 2>&1; then
-  if [ -d "$YUNXING_SRC/.git" ]; then
-    log "Updating yunxing checkout"
-    if git -C "$YUNXING_SRC" pull --ff-only --quiet; then
-      yunxing_fresh=1
-    else
-      warn "  yunxing pull failed; preserving checkout and skipping freshness-dependent changes"
-    fi
-  fi
-  if [ ! -d "$YUNXING_SRC/.git" ]; then
-    log "Cloning yunxing checkout"
-    mkdir -p "$(dirname "$YUNXING_SRC")"
-    git clone --depth=1 --quiet https://github.com/raptoravis/yunxing.git "$YUNXING_SRC" \
-      && yunxing_fresh=1 || warn "  yunxing clone failed"
-  fi
+  if refresh_checkout https://github.com/raptoravis/yunxing.git "$YUNXING_SRC"; then yunxing_fresh=1; fi
 else
   warn "git not on PATH -- skipping yunxing checkout (agent skills + Codex version check)"
 fi
@@ -1191,9 +1090,9 @@ if [ -d "$YUNXING_SRC/skills" ]; then
   for skill in "$YUNXING_SRC"/skills/engineering/*/SKILL.md "$YUNXING_SRC"/skills/productivity/*/SKILL.md; do
     [ -e "$skill" ] || continue
     name="$(basename "$(dirname "$skill")")"
-    ln -sfn "$(dirname "$skill")" "$HOME/.pi/agent/skills/$name"
-    ln -sfn "$(dirname "$skill")" "$HOME/.gemini/config/skills/$name"
-    ln -sfn "$(dirname "$skill")" "$HOME/.omp/agent/skills/$name"
+    ensure_skill_link "$(dirname "$skill")" "$HOME/.pi/agent/skills/$name" || warn "  skill link preserved/skipped"
+    ensure_skill_link "$(dirname "$skill")" "$HOME/.gemini/config/skills/$name" || warn "  skill link preserved/skipped"
+    ensure_skill_link "$(dirname "$skill")" "$HOME/.omp/agent/skills/$name" || warn "  skill link preserved/skipped"
   done
 fi
 
@@ -1272,19 +1171,8 @@ fi
 # ---------------------------------------------------------------------------
 TASTE_SKILL_SRC="${XDG_DATA_HOME:-$HOME/.local/share}/taste-skill"
 if command -v git >/dev/null 2>&1; then
-  if [ -d "$TASTE_SKILL_SRC/.git" ]; then
-    log "Updating taste-skill checkout"
-    if ! git -C "$TASTE_SKILL_SRC" pull --ff-only --quiet 2>/dev/null; then
-      warn "  taste-skill pull failed — re-cloning"
-      rm -rf "$TASTE_SKILL_SRC"
-    fi
-  fi
-  if [ ! -d "$TASTE_SKILL_SRC/.git" ]; then
-    log "Cloning taste-skill into $TASTE_SKILL_SRC"
-    mkdir -p "$(dirname "$TASTE_SKILL_SRC")"
-    git clone --depth=1 --quiet https://github.com/Leonxlnx/taste-skill.git "$TASTE_SKILL_SRC" \
-      || warn "  taste-skill clone failed"
-  fi
+  taste_fresh=0
+  if refresh_checkout https://github.com/Leonxlnx/taste-skill.git "$TASTE_SKILL_SRC"; then taste_fresh=1; fi
   taste_skill_dests=(
     "$HOME/.claude/skills"
     "${CODEX_HOME:-$HOME/.codex}/skills"
@@ -1309,8 +1197,7 @@ if command -v git >/dev/null 2>&1; then
     taste_skill_names="$taste_skill_names$taste_skill_name "
     for dest in "${taste_skill_dests[@]}"; do
       mkdir -p "$dest"
-      rm -rf "$dest/$taste_skill_name"
-      ln -sfn "$taste_skill_dir" "$dest/$taste_skill_name"
+      ensure_skill_link "$taste_skill_dir" "$dest/$taste_skill_name" || warn "  skill link preserved/skipped"
     done
     taste_skill_count=$((taste_skill_count + 1))
   done
@@ -1321,19 +1208,21 @@ if command -v git >/dev/null 2>&1; then
     # Drop links left by an earlier run for a skill upstream no longer ships: a
     # removed/renamed skill would stay behind as a dangling symlink and the
     # agent would then list a skill it cannot read.
-    for dest in "${taste_skill_dests[@]}"; do
-      for dest_entry in "$dest"/*; do
-        [ -L "$dest_entry" ] || continue
-        case "$(readlink "$dest_entry" 2>/dev/null)" in
-          "$TASTE_SKILL_SRC"/*) ;;
-          *) continue ;;
-        esac
-        case "$taste_skill_names" in
-          *" $(basename "$dest_entry") "*) ;;
-          *) rm -f "$dest_entry"; log "  removed stale taste-skill link: ${dest_entry##*/}" ;;
-        esac
+    if [ "$taste_fresh" -eq 1 ]; then
+      for dest in "${taste_skill_dests[@]}"; do
+        for dest_entry in "$dest"/*; do
+          [ -L "$dest_entry" ] || continue
+          case "$(readlink "$dest_entry" 2>/dev/null)" in
+            "$TASTE_SKILL_SRC"/*) ;;
+            *) continue ;;
+          esac
+          case "$taste_skill_names" in
+            *" $(basename "$dest_entry") "*) ;;
+            *) rm -f "$dest_entry"; log "  removed stale taste-skill link: ${dest_entry##*/}" ;;
+          esac
+        done
       done
-    done
+    fi
   fi
 else
   warn "git not on PATH -- skipping taste-skill (re-run after git is installed)"
@@ -1350,19 +1239,8 @@ fi
 # ---------------------------------------------------------------------------
 BMAD_SKILLS_SRC="${XDG_DATA_HOME:-$HOME/.local/share}/bmad-method"
 if command -v git >/dev/null 2>&1; then
-  if [ -d "$BMAD_SKILLS_SRC/.git" ]; then
-    log "Updating BMAD-METHOD checkout"
-    if ! git -C "$BMAD_SKILLS_SRC" pull --ff-only --quiet 2>/dev/null; then
-      warn "  BMAD-METHOD pull failed — re-cloning"
-      rm -rf "$BMAD_SKILLS_SRC"
-    fi
-  fi
-  if [ ! -d "$BMAD_SKILLS_SRC/.git" ]; then
-    log "Cloning BMAD-METHOD into $BMAD_SKILLS_SRC"
-    mkdir -p "$(dirname "$BMAD_SKILLS_SRC")"
-    git clone --depth=1 --branch main --quiet https://github.com/bmad-code-org/BMAD-METHOD.git "$BMAD_SKILLS_SRC" \
-      || warn "  BMAD-METHOD clone failed"
-  fi
+  bmad_fresh=0
+  if refresh_checkout https://github.com/bmad-code-org/BMAD-METHOD.git "$BMAD_SKILLS_SRC" main; then bmad_fresh=1; fi
   if [ -f "$BMAD_SKILLS_SRC/skills/core-tools/bmad/SKILL.md" ]; then
     bmad_skill_dests=(
       "$HOME/.claude/skills"
@@ -1383,8 +1261,7 @@ if command -v git >/dev/null 2>&1; then
       bmad_skill_names="$bmad_skill_names$bmad_skill_name "
       for dest in "${bmad_skill_dests[@]}"; do
         mkdir -p "$dest"
-        rm -rf "$dest/$bmad_skill_name"
-        ln -sfn "$bmad_skill_dir" "$dest/$bmad_skill_name"
+        ensure_skill_link "$bmad_skill_dir" "$dest/$bmad_skill_name" || warn "  skill link preserved/skipped"
       done
       bmad_skill_count=$((bmad_skill_count + 1))
     done
@@ -1393,19 +1270,21 @@ if command -v git >/dev/null 2>&1; then
     else
       log "Linked $bmad_skill_count BMAD-METHOD skills into claude/codex/grok/dsh(dst,desktop)/opencode/omp/pi/agy"
       # Drop links left for a skill upstream no longer ships (removed/renamed).
-      for dest in "${bmad_skill_dests[@]}"; do
-        for dest_entry in "$dest"/*; do
-          [ -L "$dest_entry" ] || continue
-          case "$(readlink "$dest_entry" 2>/dev/null)" in
-            "$BMAD_SKILLS_SRC"/*) ;;
-            *) continue ;;
-          esac
-          case "$bmad_skill_names" in
-            *" $(basename "$dest_entry") "*) ;;
-            *) rm -f "$dest_entry"; log "  removed stale BMAD skill link: ${dest_entry##*/}" ;;
-          esac
+      if [ "$bmad_fresh" -eq 1 ]; then
+        for dest in "${bmad_skill_dests[@]}"; do
+          for dest_entry in "$dest"/*; do
+            [ -L "$dest_entry" ] || continue
+            case "$(readlink "$dest_entry" 2>/dev/null)" in
+              "$BMAD_SKILLS_SRC"/*) ;;
+              *) continue ;;
+            esac
+            case "$bmad_skill_names" in
+              *" $(basename "$dest_entry") "*) ;;
+              *) rm -f "$dest_entry"; log "  removed stale BMAD skill link: ${dest_entry##*/}" ;;
+            esac
+          done
         done
-      done
+      fi
     fi
   else
     warn "  BMAD-METHOD/skills/core-tools/bmad/SKILL.md missing — skipping agent links"
@@ -1423,19 +1302,8 @@ fi
 CODEX_AGENTS_SRC="$HOME/awesome-codex-subagents"
 CODEX_AGENTS_DST="${CODEX_HOME:-$HOME/.codex}/agents"
 if command -v git >/dev/null 2>&1; then
-  if [ -d "$CODEX_AGENTS_SRC/.git" ]; then
-    log "Updating awesome-codex-subagents checkout"
-    if ! git -C "$CODEX_AGENTS_SRC" pull --ff-only --quiet 2>/dev/null; then
-      # pull failed — checkout is corrupt (e.g. lost .git/index); drop it and re-clone below.
-      warn "  awesome-codex-subagents pull failed — re-cloning"
-      rm -rf "$CODEX_AGENTS_SRC"
-    fi
-  fi
-  if [ ! -d "$CODEX_AGENTS_SRC/.git" ]; then
-    log "Cloning awesome-codex-subagents into $CODEX_AGENTS_SRC"
-    git clone --depth=1 --quiet https://github.com/VoltAgent/awesome-codex-subagents.git "$CODEX_AGENTS_SRC" \
-      || warn "  awesome-codex-subagents clone failed"
-  fi
+  agents_fresh=0
+  if refresh_checkout https://github.com/VoltAgent/awesome-codex-subagents.git "$CODEX_AGENTS_SRC"; then agents_fresh=1; fi
   if [ -d "$CODEX_AGENTS_SRC/categories" ]; then
     log "Syncing Codex subagents into $CODEX_AGENTS_DST"
     mkdir -p "$CODEX_AGENTS_DST"
@@ -1632,8 +1500,7 @@ if [ -f "$HOME/.claude/skills/ego-browser/SKILL.md" ]; then
     "$HOME/.gemini/config/skills" \
     "$HOME/.omp/agent/skills"; do
     mkdir -p "$ego_skill_dest"
-    rm -rf "$ego_skill_dest/ego-browser"
-    ln -sfn "$HOME/.claude/skills/ego-browser" "$ego_skill_dest/ego-browser"
+    ensure_skill_link "$HOME/.claude/skills/ego-browser" "$ego_skill_dest/ego-browser" || warn "  skill link preserved/skipped"
   done
   log "Linked ego-browser skill into dsh/dst/desktop/omp"
 fi

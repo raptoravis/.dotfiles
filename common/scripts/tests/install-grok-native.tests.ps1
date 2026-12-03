@@ -6,7 +6,7 @@ foreach ($key in @('USERPROFILE', 'PATH', 'GROK_BIN_DIR', 'GROK_CHANNEL', 'GROK_
     $saved[$key] = [Environment]::GetEnvironmentVariable($key, 'Process')
 }
 try {
-    foreach ($case in @('current', 'outdated', 'missing', 'broken', 'fallback', 'offline', 'invalid', 'pinned', 'custom-bin', 'alpha', 'installer-failed')) {
+    foreach ($case in @('current', 'newer', 'prerelease', 'outdated', 'missing', 'broken', 'fallback', 'offline', 'invalid', 'pinned', 'custom-bin', 'alpha', 'installer-failed')) {
         & {
             $root = Join-Path $PSScriptRoot "..\..\..\.scratch\grok-test-$case"
             $env:USERPROFILE = $root
@@ -22,7 +22,10 @@ try {
             $global:LASTEXITCODE = 0
             Set-Item -LiteralPath "Function:$exe" -Value {
                 $global:LASTEXITCODE = if ($global:TestGrokcase -eq 'broken') { 1 } else { 0 }
-                if ($global:TestGrokcase -in @('outdated', 'installer-failed')) { 'grok 1.0.97 (hash)' } else { 'grok 1.0.98 (hash)' }
+                if ($global:TestGrokcase -in @('outdated', 'installer-failed')) { 'grok 1.0.97 (hash)' }
+                elseif ($global:TestGrokcase -eq 'newer') { 'grok 1.0.99 (hash)' }
+                elseif ($global:TestGrokcase -eq 'prerelease') { 'grok 1.0.98-rc.1 (hash)' }
+                else { 'grok 1.0.98 (hash)' }
             }
             function Invoke-RestMethod {
                 param($Uri, $TimeoutSec, $ErrorAction)
@@ -44,7 +47,7 @@ try {
             }
             $message = ''
             try { & $helper | Out-Null } catch { $message = $_.Exception.Message }
-            $needsInstall = $case -in @('outdated', 'missing', 'broken', 'installer-failed')
+            $needsInstall = $case -in @('outdated', 'prerelease', 'missing', 'broken', 'installer-failed')
             if ($global:TestGrokinstalls -ne [int]$needsInstall -or $global:TestGrokdownloads -ne [int]$needsInstall) { throw "${case}: unexpected downloads/installs" }
             if ($case -in @('offline', 'invalid', 'installer-failed')) {
                 if (-not $message) { throw "${case}: expected failure" }
