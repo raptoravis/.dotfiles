@@ -142,7 +142,6 @@ Set-Alias -Name profile -Value profile_alias
 function reload_alias { & $PROFILE }
 Set-Alias -Name reload -Value reload_alias
 
-function reasonix-y { reasonix --yolo @args }
 # ---------------------------------------------------------------------------
 # Navigation: goto <shortcut>
 # ---------------------------------------------------------------------------

@@ -253,7 +253,6 @@ if ($UninstallAgents) {
         (Join-Path $env:LOCALAPPDATA 'herdr'),
         (Join-Path $env:USERPROFILE '.agent-browser'),
         (Join-Path $env:USERPROFILE '.local\share\yunxing'),
-        (Join-Path $env:USERPROFILE '.local\share\bmad-method'),
         (Join-Path $env:USERPROFILE '.local\share\taste-skill'),
         (Join-Path $env:USERPROFILE '.cache\dotfiles\agent-plugins'),
         (Join-Path $env:USERPROFILE '.cache\opencode'),
@@ -2136,109 +2135,6 @@ if (Test-Cmd git) {
     }
 } else {
     Write-Warn2 'git not on PATH -- skipping taste-skill (re-run after git is installed)'
-}
-
-# ---------------------------------------------------------------------------
-# 7e4) BMad Method (bmad-code-org/BMAD-METHOD) — v7 ships the method as plain
-#      agent skills (skills\<module>\<name>\SKILL.md). Clone it once and link every skill
-#      directory into each agent's global skills dir, so claude/codex/grok/
-#      dsh/dst/desktop/opencode/omp/pi/agy all see them. v7 is the preview line
-#      on the default branch (main), not yet tagged. The per-project "bmad
-#      setup" step still runs inside a project (it needs uv, installed earlier
-#      by this script).
-# ---------------------------------------------------------------------------
-$BmadSkillsSrc = Join-Path $env:USERPROFILE '.local\share\bmad-method'
-if (Test-Cmd git) {
-    $BmadFresh = Update-SkillCheckout -Url 'https://github.com/bmad-code-org/BMAD-METHOD.git' -Destination $BmadSkillsSrc -Branch 'main'
-    if (Test-Path (Join-Path $BmadSkillsSrc 'skills\core-tools\bmad\SKILL.md')) {
-        Write-Step 'Linking BMAD-METHOD skills into coding agents (claude/codex/grok/dsh/dst/desktop/opencode/omp/pi/agy)'
-        $BmadSkillDests = @(
-            (Join-Path $env:USERPROFILE '.claude\skills'),
-            (Join-Path $CodexHome 'skills'),
-            (Join-Path $env:USERPROFILE '.grok\skills'),
-            (Join-Path $DshHome 'skills'),
-            (Join-Path $env:USERPROFILE '.pi\agent\skills'),
-            (Join-Path $env:USERPROFILE '.gemini\config\skills'),
-            (Join-Path $env:USERPROFILE '.config\opencode\skills'),
-            (Join-Path $env:USERPROFILE '.omp\agent\skills')
-        )
-        $BmadSkillDirs = @(Get-ChildItem -Path (Join-Path $BmadSkillsSrc 'skills') -Directory -ErrorAction SilentlyContinue |
-            ForEach-Object { Get-ChildItem -Path $_.FullName -Directory -ErrorAction SilentlyContinue } |
-            Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') })
-        $BmadSkillNames = @()
-        foreach ($BmadSkillDir in $BmadSkillDirs) {
-            $BmadSkillNames += $BmadSkillDir.Name
-            foreach ($BmadDest in $BmadSkillDests) {
-                New-Item -ItemType Directory -Force -Path $BmadDest | Out-Null
-                $BmadLink = Join-Path $BmadDest $BmadSkillDir.Name
-                Set-SkillLink -Path $BmadLink -Target $BmadSkillDir.FullName | Out-Null
-            }
-        }
-        if ($BmadSkillNames.Count -eq 0) {
-            Write-Warn2 '  BMAD-METHOD\skills\*\*\SKILL.md missing -- skipping agent links'
-        } else {
-            Write-Step "Linked $($BmadSkillNames.Count) BMAD-METHOD skills into coding agents (claude/codex/grok/dsh/dst/desktop/opencode/omp/pi/agy)"
-            # Drop junctions left for a skill upstream no longer ships.
-            if ($BmadFresh) {
-                foreach ($BmadDest in $BmadSkillDests) {
-                    $BmadStale = @(Get-ChildItem -Path $BmadDest -Force -ErrorAction SilentlyContinue |
-                        Where-Object { $_.LinkType -eq 'Junction' -and (@($_.Target) -join ';') -like "$BmadSkillsSrc\*" -and $BmadSkillNames -notcontains $_.Name })
-                    foreach ($BmadEntry in $BmadStale) {
-                        [IO.Directory]::Delete($BmadEntry.FullName)
-                        Write-Step "  removed stale BMAD skill link: $($BmadEntry.Name)"
-                    }
-                }
-            }
-        }
-    } else {
-        Write-Warn2 '  BMAD-METHOD/skills/core-tools/bmad/SKILL.md missing -- skipping agent links'
-    }
-} else {
-    Write-Warn2 'git not on PATH -- skipping BMAD-METHOD skills (re-run after git is installed)'
-}
-
-# ---------------------------------------------------------------------------
-# 7f) Codex subagents (awesome-codex-subagents) — clone/update into the home
-#     dir and copy selected agents into ~/.codex/agents/ (global, available in
-#     every project). Ships all of 01-core-development plus a curated set across
-#     02-language-specialists and 05-data-ai.
-# ---------------------------------------------------------------------------
-$CodexAgentsSrc = Join-Path $env:USERPROFILE 'awesome-codex-subagents'
-$CodexAgentsDst = Join-Path $CodexHome 'agents'
-if (Test-Cmd git) {
-    $AgentsFresh = Update-SkillCheckout -Url 'https://github.com/VoltAgent/awesome-codex-subagents.git' -Destination $CodexAgentsSrc
-    if (Test-Path (Join-Path $CodexAgentsSrc 'categories')) {
-        Write-Step "Syncing Codex subagents into $CodexAgentsDst"
-        New-Item -ItemType Directory -Force -Path $CodexAgentsDst | Out-Null
-        Copy-Item (Join-Path $CodexAgentsSrc 'categories\01-core-development\*.toml') -Destination $CodexAgentsDst -Force -ErrorAction SilentlyContinue
-        $extraAgents = @(
-            '02-language-specialists\node-specialist',
-            '02-language-specialists\javascript-pro',
-            '02-language-specialists\fastapi-developer',
-            '02-language-specialists\nextjs-developer',
-            '02-language-specialists\python-pro',
-            '02-language-specialists\typescript-pro',
-            '02-language-specialists\vue-expert',
-            '02-language-specialists\react-specialist',
-            '02-language-specialists\sql-pro',
-            '05-data-ai\database-optimizer',
-            '05-data-ai\postgres-pro',
-            '05-data-ai\prompt-engineer',
-            '05-data-ai\llm-architect'
-        )
-        foreach ($rel in $extraAgents) {
-            $src = Join-Path $CodexAgentsSrc "categories\$rel.toml"
-            if (Test-Path $src) {
-                Copy-Item $src -Destination $CodexAgentsDst -Force
-            } else {
-                Write-Warn2 "  missing agent: $rel.toml"
-            }
-        }
-    } else {
-        Write-Warn2 '  awesome-codex-subagents/categories missing -- skipping agent copy'
-    }
-} else {
-    Write-Warn2 'git not on PATH -- skipping Codex subagents install (re-run after git is installed)'
 }
 
 # ---------------------------------------------------------------------------
