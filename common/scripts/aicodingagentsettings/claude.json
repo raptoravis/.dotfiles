@@ -40,7 +40,6 @@
     "claude-code-setup@anthropics-official": true,
     "claude-hud@claude-hud": true,
     "codex@openai-codex": true,
-    "threejs-game-skills@threejs-game-skills": true,
     "yunxing@yunxing": true
   },
   "extraKnownMarketplaces": {
@@ -64,12 +63,6 @@
         "repo": "openai/codex-plugin-cc"
       },
       "autoUpdate": true
-    },
-    "threejs-game-skills": {
-      "source": {
-        "source": "github",
-        "repo": "raptoravis/threejs-game-skills"
-      }
     },
     "yunxing": {
       "source": {
