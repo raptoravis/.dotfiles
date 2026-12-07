@@ -56,7 +56,13 @@ const policies = [
 
 export function installInstructions(files) {
     for (const file of files) {
-        const existing = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+        const exists = fs.existsSync(file);
+        // Legacy Dotter deployments may leave links to removed repo instruction files.
+        // Replace only dangling links; keep following links with existing targets.
+        if (!exists && fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) {
+            fs.unlinkSync(file);
+        }
+        const existing = exists ? fs.readFileSync(file, 'utf8') : '';
         const normalized = existing.replace(/\r\n/g, '\n');
         const missing = policies.filter(policy => !normalized.includes(policy));
         if (missing.length === 0) continue;
