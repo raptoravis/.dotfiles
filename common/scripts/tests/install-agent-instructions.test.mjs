@@ -9,6 +9,40 @@ import { instructionFiles, installInstructions } from '../install-agent-instruct
 
 const script = fileURLToPath(new URL('../install-agent-instructions.mjs', import.meta.url));
 
+test('replaces dangling instruction links without recreating their targets', t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-instruction-links-'));
+    try {
+        const agents = path.join(root, 'AGENTS.md');
+        const target = path.join(root, 'removed', 'AGENTS.md');
+        try {
+            fs.symlinkSync(path.relative(root, target), agents, 'file');
+        } catch (error) {
+            if (process.platform !== 'win32' || error.code !== 'EPERM') throw error;
+            t.skip('Creating symlinks requires Windows developer mode or elevation');
+            return;
+        }
+        installInstructions([agents]);
+        assert.equal(fs.lstatSync(agents).isSymbolicLink(), false);
+        assert.equal(fs.existsSync(path.dirname(target)), false);
+        const first = fs.readFileSync(agents, 'utf8');
+        assert.match(first, /Do not commit or push unless the user explicitly requests that action/);
+        installInstructions([agents]);
+        assert.equal(fs.readFileSync(agents, 'utf8'), first);
+
+        fs.writeFileSync(agents, '# Existing instructions\n');
+        const liveLink = path.join(root, 'CLAUDE.md');
+        fs.symlinkSync(agents, liveLink, 'file');
+        installInstructions([liveLink]);
+        assert.equal(fs.lstatSync(liveLink).isSymbolicLink(), true);
+        assert.ok(fs.readFileSync(agents, 'utf8').startsWith('# Existing instructions\n'));
+        const updated = fs.readFileSync(agents, 'utf8');
+        installInstructions([liveLink]);
+        assert.equal(fs.readFileSync(agents, 'utf8'), updated);
+    } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+    }
+});
+
 test('creates global instructions, preserves existing content, and is idempotent', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-instructions-'));
     try {
