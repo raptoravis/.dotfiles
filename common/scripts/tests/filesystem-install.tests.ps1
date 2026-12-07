@@ -63,6 +63,18 @@ try {
     Assert (Update-SkillCheckout -Url url -Destination (Join-Path $fixture 'new')) 'clone failed'
     Assert (-not (Update-SkillCheckout -Url url -Destination (Join-Path $fixture 'new'))) 'second clone expected pull failure'
     Assert (@($script:trace | Where-Object { $_ -like 'clone *' }).Count -eq 1) 'cloned repeatedly'
+    $skillsJson = Join-Path $fixture 'agy/skills.json'
+    Assert (Register-AgySkillEntries -Paths @('~/.local/share/yunxing/skills/productivity') -ConfigPath $skillsJson) 'create skills.json failed'
+    $skillsCreated = (Get-Item -LiteralPath $skillsJson).LastWriteTimeUtc
+    Assert (Register-AgySkillEntries -Paths @('~/.local/share/yunxing/skills/productivity') -ConfigPath $skillsJson) 'idempotent skills.json failed'
+    Assert ((Get-Item -LiteralPath $skillsJson).LastWriteTimeUtc -eq $skillsCreated) 'idempotent skills.json mutated'
+    '{"inherits":[{"path":"~/shared.json"}],"entries":[{"path":"~/custom"}]}' | Set-Content -LiteralPath $skillsJson -Encoding UTF8
+    Assert (Register-AgySkillEntries -Paths @('~/custom', '~/.local/share/yunxing/skills/engineering') -ConfigPath $skillsJson) 'merge skills.json failed'
+    $merged = Get-Content -LiteralPath $skillsJson -Raw | ConvertFrom-Json
+    Assert ($merged.inherits.Count -eq 1 -and $merged.inherits[0].path -eq '~/shared.json') 'inherits not preserved'
+    Assert ($merged.entries.Count -eq 2 -and $merged.entries[1].path -eq '~/.local/share/yunxing/skills/engineering') 'entries merge unexpected'
+    'not-json' | Set-Content -LiteralPath $skillsJson -Encoding UTF8
+    Assert (-not (Register-AgySkillEntries -Paths @('~/x') -ConfigPath $skillsJson)) 'corrupt skills.json accepted'
     Write-Host 'filesystem PowerShell fixtures passed'
 } finally {
     $env:USERPROFILE = $savedProfile

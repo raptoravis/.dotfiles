@@ -1,4 +1,4 @@
-# install-windows.ps1 — Windows host dotfiles & dev environment bootstrap
+﻿# install-windows.ps1 — Windows host dotfiles & dev environment bootstrap
 #
 # Usage (run from a regular PowerShell prompt — admin not required for Scoop):
 #   powershell -ExecutionPolicy Bypass -File .\install-windows.ps1
@@ -253,7 +253,6 @@ if ($UninstallAgents) {
         (Join-Path $env:LOCALAPPDATA 'herdr'),
         (Join-Path $env:USERPROFILE '.agent-browser'),
         (Join-Path $env:USERPROFILE '.local\share\yunxing'),
-        (Join-Path $env:USERPROFILE '.local\share\taste-skill'),
         (Join-Path $env:USERPROFILE '.cache\dotfiles\agent-plugins'),
         (Join-Path $env:USERPROFILE '.cache\opencode'),
         (Join-Path $env:USERPROFILE '.cache\claude'),
@@ -1977,16 +1976,23 @@ if (-not (Test-Cmd agy)) {
 }
 $env:PATH = (Join-Path $env:LOCALAPPDATA 'agy\bin') + ';' + $env:PATH
 
-# omp — no scriptable plugin install; link promoted skills into
-# omp's global skills dir ~/.omp/agent/skills (one level
-# deep). $YunxingSrc is ensured above (shared with the Codex plugin version check).
+# omp & pi — link promoted skills into global skills dirs (one level deep).
+# Antigravity on Windows skips NTFS junctions in ~/.gemini/config/skills, so
+# register the real parent buckets in ~/.gemini/config/skills.json instead.
+# $YunxingSrc is ensured above (shared with the Codex plugin version check).
 if (Test-Path (Join-Path $YunxingSrc 'skills')) {
-    Write-Step 'Linking yunxing skills into ~/.omp/agent/skills, ~/.pi/agent/skills and ~/.gemini/config/skills'
+    Write-Step 'Linking yunxing skills into ~/.omp/agent/skills, ~/.pi/agent/skills and registering in ~/.gemini/config/skills.json'
     $SkillsDirs = @(
         (Join-Path $env:USERPROFILE '.pi\agent\skills'),
-        (Join-Path $env:USERPROFILE '.gemini\config\skills'),
         (Join-Path $env:USERPROFILE '.omp\agent\skills')
     )
+    $AgyYunxingPaths = @()
+    foreach ($bucket in @('engineering', 'productivity')) {
+        $BucketDir = Join-Path $YunxingSrc "skills\$bucket"
+        if (Test-Path $BucketDir) {
+            $AgyYunxingPaths += "~/.local/share/yunxing/skills/$bucket"
+        }
+    }
     foreach ($SkillsDir in $SkillsDirs) {
         New-Item -ItemType Directory -Force -Path $SkillsDir | Out-Null
         foreach ($bucket in @('engineering', 'productivity')) {
@@ -1998,6 +2004,15 @@ if (Test-Path (Join-Path $YunxingSrc 'skills')) {
                     Set-SkillLink -Path $link -Target $skillDir.FullName | Out-Null
                 }
             }
+        }
+    }
+    if ($AgyYunxingPaths.Count -gt 0) {
+        Register-AgySkillEntries -Paths $AgyYunxingPaths | Out-Null
+        $AgySkillsDir = Join-Path $env:USERPROFILE '.gemini\config\skills'
+        if (Test-Path -LiteralPath $AgySkillsDir) {
+            Get-ChildItem -LiteralPath $AgySkillsDir -Force -ErrorAction SilentlyContinue |
+                Where-Object { $_.LinkType -eq 'Junction' -and (@($_.Target) -join ';') -like "$YunxingSrc\*" } |
+                ForEach-Object { [IO.Directory]::Delete($_.FullName) }
         }
     }
 }
@@ -2066,75 +2081,6 @@ if (Test-Cmd agent-desktop) {
     }
 } else {
     Write-Warn2 'agent-desktop CLI not on PATH -- skipping its agent skills'
-}
-
-# ---------------------------------------------------------------------------
-# 7e3) taste-skill (Leonxlnx/taste-skill) — anti-slop frontend design skills
-#      (design taste, image-to-code, image generation, redesign, output
-#      discipline). Multi-skill repo: every skills\<folder>\SKILL.md is linked
-#      one level deep into each coding agent's global skills dir, named after
-#      the frontmatter `name:` — the upstream install name, which differs from
-#      the folder (taste-skill -> design-taste-frontend, soft-skill ->
-#      high-end-visual-design) — falling back to the folder name.
-#      dsh reads ~\.dsh\skills through its filesystem skill provider
-#      (@deepseek-ai/dsh-base); the dst (dsh-tui) and Desktop profiles bundle
-#      dsh-base too, so a single junction covers all three.
-# ---------------------------------------------------------------------------
-$TasteSkillSrc = Join-Path $env:USERPROFILE '.local\share\taste-skill'
-if (Test-Cmd git) {
-    $TasteFresh = Update-SkillCheckout -Url 'https://github.com/Leonxlnx/taste-skill.git' -Destination $TasteSkillSrc
-    $tasteSkillAgentDirs = @(
-        (Join-Path $env:USERPROFILE '.claude\skills'),
-        (Join-Path $CodexHome 'skills'),
-        (Join-Path $env:USERPROFILE '.grok\skills'),
-        (Join-Path $DshHome 'skills'),
-        (Join-Path $env:USERPROFILE '.pi\agent\skills'),
-        (Join-Path $env:USERPROFILE '.gemini\config\skills'),
-        (Join-Path $env:USERPROFILE '.omp\agent\skills'),
-        (Join-Path $env:USERPROFILE '.config\opencode\skills')
-    )
-    $tasteSkillSrcDirs = @()
-    $tasteSkillsRoot = Join-Path $TasteSkillSrc 'skills'
-    if (Test-Path $tasteSkillsRoot) {
-        $tasteSkillSrcDirs = @(Get-ChildItem -Path $tasteSkillsRoot -Directory -ErrorAction SilentlyContinue |
-            Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') })
-    }
-    $tasteSkillNames = @()
-    foreach ($SkillDir in $tasteSkillSrcDirs) {
-        # Frontmatter `name:` is the upstream install name; fall back to the
-        # folder name when it is missing or unusable as a path component.
-        $name = ''
-        foreach ($line in (Get-Content (Join-Path $SkillDir.FullName 'SKILL.md') -TotalCount 20)) {
-            if ($line -match '^name:\s*(.+?)\s*$') { $name = $Matches[1].Trim('"', "'"); break }
-        }
-        if (-not $name -or $name -notmatch '^[A-Za-z0-9._-]+$') { $name = $SkillDir.Name }
-        $tasteSkillNames += $name
-        foreach ($dir in $tasteSkillAgentDirs) {
-            New-Item -ItemType Directory -Force -Path $dir | Out-Null
-            $link = Join-Path $dir $name
-            Set-SkillLink -Path $link -Target $SkillDir.FullName | Out-Null
-        }
-    }
-    if ($tasteSkillNames.Count -eq 0) {
-        Write-Warn2 '  taste-skill\skills\*\SKILL.md missing -- skipping agent links'
-    } else {
-        Write-Step "Linked $($tasteSkillNames.Count) taste-skill skills into coding agents (claude/codex/grok/dsh/dst/opencode/omp/pi/agy)"
-        # Drop junctions left by an earlier run for a skill upstream no longer
-        # ships: a removed/renamed skill would stay behind as a dangling
-        # junction and the agent would then list a skill it cannot read.
-        if ($TasteFresh) {
-            foreach ($dir in $tasteSkillAgentDirs) {
-                $stale = @(Get-ChildItem -Path $dir -Force -ErrorAction SilentlyContinue |
-                    Where-Object { $_.LinkType -eq 'Junction' -and (@($_.Target) -join ';') -like "$TasteSkillSrc\*" -and $tasteSkillNames -notcontains $_.Name })
-                foreach ($entry in $stale) {
-                    [IO.Directory]::Delete($entry.FullName)
-                    Write-Step "  removed stale taste-skill link: $($entry.Name)"
-                }
-            }
-        }
-    }
-} else {
-    Write-Warn2 'git not on PATH -- skipping taste-skill (re-run after git is installed)'
 }
 
 # ---------------------------------------------------------------------------
