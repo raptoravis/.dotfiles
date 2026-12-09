@@ -81,6 +81,28 @@ test('missing-only policy validates state and avoids upgrading existing packages
     assert.equal(run('missing-only',pkg,[],command),1);
 });
 
+test('npm version lookup retries a connection reset before installing', t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'npm-retry-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const calls = [];
+    const results = [
+        { status: 0, stdout: root },
+        { status: 1, stderr: 'npm error code ECONNRESET' },
+        { status: 0, stdout: '1.2.3' },
+        { status: 0 },
+    ];
+    assert.equal(run('install', 'example', [], args => {
+        calls.push(args);
+        return results.shift();
+    }), 0);
+    assert.deepEqual(calls, [
+        ['root', '-g'],
+        ['view', 'example', 'version'],
+        ['view', 'example', 'version'],
+        ['install', '-g', 'example@1.2.3'],
+    ]);
+});
+
 test('fresh npm global root allows first install and migration without uninstalling', t => {
     const temp=fs.mkdtempSync(path.join(os.tmpdir(),'npm-fresh-root-'));
     t.after(()=>fs.rmSync(temp,{recursive:true,force:true}));

@@ -80,7 +80,13 @@ export function run(mode, pkg, flags = [], command = npm) {
         return command(['uninstall', '-g', pkg]).status === 0 && installedState(root, pkg) === 'missing' ? 0 : 1;
     }
     if (mode === 'missing-only' && installed !== 'missing') return 0;
-    const remote = command(['view', pkg, 'version']);
+    const viewArgs = ['view', pkg, 'version'];
+    let remote = command(viewArgs);
+    // npm can fail while reading the response body after its request retries.
+    if (remote.status !== 0 && /\b(?:ECONNRESET|ETIMEDOUT|EAI_AGAIN)\b/.test(remote.stderr ?? '')) {
+        console.error(`Retrying npm version lookup for ${pkg} after a network error`);
+        remote = command(viewArgs);
+    }
     const latest = remote.stdout?.trim();
     const decision = remote.status === 0 ? decideInstall(pkg, installed, latest) : 'unknown';
     if (decision === 'unknown') { console.error(`Cannot determine target for ${pkg}; skipping`); return 1; }

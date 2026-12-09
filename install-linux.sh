@@ -406,8 +406,9 @@ if command -v tailscale >/dev/null 2>&1; then
   if tailscale status >/dev/null 2>&1; then
     log "  Tailscale already up"
   else
-    log "  Logging in to Tailscale — complete browser auth when prompted"
-    sudo tailscale up || warn "  sudo tailscale up failed (run it manually)"
+    log "  Attempting Tailscale connection (up to 10 seconds)"
+    sudo -n tailscale up --timeout=10s ||
+      warn "  Tailscale is pending. Run 'sudo tailscale up' after setup to connect."
   fi
 fi
 
@@ -581,7 +582,12 @@ else
     fi
     # 捕获完整输出到变量：不依赖临时文件/重定向，失败时总能 tail 到真实报错
     # （如缺 cc/gcc 的 ToolNotFound，或 cargo 本身 command not found）。
-    if install_log="$(cargo install "$crate" 2>&1)"; then
+    cargo_install_args=("$crate")
+    if [[ "$crate" == silicon ]]; then
+      # crates.io v0.5.2 locks time 0.3.30, which fails on Rust 1.80+.
+      cargo_install_args=(--git https://github.com/Aloxaf/silicon --tag v0.5.3 --locked silicon)
+    fi
+    if install_log="$(cargo install "${cargo_install_args[@]}" 2>&1)"; then
       # Verify binary landed — cargo may exit 0 but still fail to link.
       bin_path="$HOME/.cargo/bin/$bin"
       if [[ -x "$bin_path" ]]; then
@@ -663,12 +669,21 @@ fi
 # ---------------------------------------------------------------------------
 # 5) Go-based tools (lazygit, lazydocker)
 # ---------------------------------------------------------------------------
-if ! command -v go >/dev/null 2>&1; then
-  log "Installing Go via apt"
-  sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq golang-go
+go_version="$(go env GOVERSION 2>/dev/null)" || go_version=""
+# Go 1.25 understands the ignore directive and can switch to newer toolchains.
+if ! [[ "$go_version" =~ ^go([0-9]+)\.([0-9]+) ]] ||
+   (( BASH_REMATCH[1] < 1 || (BASH_REMATCH[1] == 1 && BASH_REMATCH[2] < 25) )); then
+  log "Installing a compatible Go toolchain via mise"
+  if mise install go@latest && go_install_dir="$(mise where go@latest)"; then
+    export PATH="$go_install_dir/bin:$PATH"
+  else
+    warn "  Could not install a compatible Go toolchain"
+  fi
 fi
-if command -v go >/dev/null 2>&1; then
-  log "Installing lazygit + lazydocker via go install"
+go_version="$(go env GOVERSION 2>/dev/null)" || go_version=""
+if [[ "$go_version" =~ ^go([0-9]+)\.([0-9]+) ]] &&
+   (( BASH_REMATCH[1] > 1 || (BASH_REMATCH[1] == 1 && BASH_REMATCH[2] >= 25) )); then
+  log "Installing lazygit + lazydocker + vhs via go install"
   bash "$DOTFILES_DIR/common/scripts/install-go-tool.sh" github.com/jesseduffield/lazygit lazygit    || warn "  lazygit failed"
   bash "$DOTFILES_DIR/common/scripts/install-go-tool.sh" github.com/jesseduffield/lazydocker lazydocker || warn "  lazydocker failed"
   bash "$DOTFILES_DIR/common/scripts/install-go-tool.sh" github.com/charmbracelet/vhs vhs        || warn "  vhs failed"
@@ -678,6 +693,8 @@ if command -v go >/dev/null 2>&1; then
     [ -z "$go_path" ] || go_bin="${go_path%%:*}/bin"
   fi
   [ -z "$go_bin" ] || export PATH="$go_bin:$PATH"
+else
+  warn "  Skipping lazygit, lazydocker, and vhs because Go 1.25 or newer is unavailable"
 fi
 
 # ---------------------------------------------------------------------------
