@@ -207,12 +207,16 @@ fi
 # 持久化到 bash 交互 shell（WSL 默认 login shell 是 bash）。zsh 的代理已在
 # common/zsh/.zshenv 持久化，bash 的 ~/.bashrc 没有 —— 补上「探测后启用」的
 # 块，让 gh/curl/git 等 CLI 在 bash 里同样自动适配，Clash 没开时不残留失效代理。
-# 幂等：带标记的新块已存在则跳过；旧静态 exports 版（mirrors 注释开头）会先被
-# 剥掉再写入，避免机器上遗留的死代理继续生效。
+# 幂等：修复已有代理块中会隐藏 Bash 提示符的重定向；旧静态 exports 版
+# （mirrors 注释开头）会先被剥掉再写入。
 bashrc_file="$HOME/.bashrc"
 if [[ -f "$bashrc_file" ]]; then
   if grep -qF '# >>> dotfiles proxy >>>' "$bashrc_file" 2>/dev/null; then
-    log "~/.bashrc 代理块已是最新 — 跳过"
+    # The probe already closes fd 3 when its subshell exits. In the parent,
+    # bare exec with 2>/dev/null hides stderr, including the Bash prompt.
+    if grep -qxF '  exec 3>&- 3<&- 2>/dev/null || true' "$bashrc_file"; then
+      sed -i --follow-symlinks '/^# >>> dotfiles proxy >>>$/,/^# <<< dotfiles proxy <<<$/{ /^  exec 3>&- 3<&- 2>\/dev\/null || true$/d; }' "$bashrc_file"
+    fi
   else
     if grep -qF 'mirrors common/zsh/.zshenv' "$bashrc_file" 2>/dev/null; then
       log "替换 ~/.bashrc 里的旧代理块（静态 exports）"
@@ -230,7 +234,6 @@ if [[ -f "$bashrc_file" ]]; then
 # Clash / mihomo 7890 — 仅在端口真的应答时启用；否则清掉继承的失效值直连。
 # mirrors common/zsh/.zshenv。WSL 下需 mirrored 网络模式 127.0.0.1 才等于宿主回环。
 if (exec 3<>/dev/tcp/127.0.0.1/7890) 2>/dev/null; then
-  exec 3>&- 3<&- 2>/dev/null || true
   export PROXY_URL="http://127.0.0.1:7890"
   export http_proxy="$PROXY_URL"
   export https_proxy="$PROXY_URL"
