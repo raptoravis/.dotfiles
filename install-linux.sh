@@ -94,7 +94,17 @@ if (( UNINSTALL_AGENTS )); then
   exit 0
 fi
 
-DOTFILES_DIR="${DOTFILES_DIR:-$HOME/.dotfiles}"
+if [[ -z "${DOTFILES_DIR:-}" ]]; then
+  installer_path="$(readlink -f -- "${BASH_SOURCE[0]}")" || exit 1
+  DOTFILES_DIR="${installer_path%/*}"
+fi
+if ! DOTFILES_DIR="$(cd -- "$DOTFILES_DIR" && pwd -P)" ||
+  [[ ! -f "$DOTFILES_DIR/.dotter/global.toml" ||
+     ! -r "$DOTFILES_DIR/common/scripts/install-filesystem.sh" ||
+     ! -r "$DOTFILES_DIR/common/scripts/install-npm-cli.sh" ]]; then
+  err "DOTFILES_DIR must point to a dotfiles checkout"
+  exit 1
+fi
 ZSH_CUSTOM_DIR="${ZSH:-$HOME/.config/zsh/ohmyzsh}"
 IS_WSL=0
 grep -qi 'microsoft\|wsl' /proc/version 2>/dev/null && IS_WSL=1
@@ -311,25 +321,30 @@ fi
 
 APT_PKGS=(
   zsh fzf ripgrep fd-find bat neovim cmake curl git
-  build-essential pkg-config libssl-dev fastfetch tmux mosh
+  build-essential pkg-config libssl-dev tmux mosh
   libfontconfig1-dev libfreetype6-dev libharfbuzz-dev
   libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
   unzip ca-certificates gnupg
   jq ffmpeg
 )
-# 只对「尚未安装」的包走 apt（dpkg -s 判断）；全部就绪则完全跳过，避免每次
+# 只对「尚未安装」的包走 apt；全部就绪则完全跳过，避免每次
 # 重跑都触发 sudo。apt-get install 本就不会升级已装包，语义等价。
 MISSING_APT=()
 for pkg in "${APT_PKGS[@]}"; do
-  dpkg -s "$pkg" >/dev/null 2>&1 || MISSING_APT+=("$pkg")
+  [[ "$(dpkg-query -W -f='${db:Status-Status}' "$pkg" 2>/dev/null)" == installed ]] ||
+    MISSING_APT+=("$pkg")
 done
 if (( ${#MISSING_APT[@]} > 0 )); then
   log "Updating apt and installing missing base packages"
   sudo env DEBIAN_FRONTEND=noninteractive apt-get update -qq
-  sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${MISSING_APT[@]}"
+  if ! sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${MISSING_APT[@]}"; then
+    err "Base package installation failed. Resolve the APT error and re-run the installer."
+    exit 1
+  fi
 else
   log "apt base packages already installed — skipping (no sudo)"
 fi
+
 # wslu 仅 WSL 需要，单独判断并保留原容错（装不上不致命）。
 if (( IS_WSL )) && ! dpkg -s wslu >/dev/null 2>&1; then
   sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq wslu 2>/dev/null || true
@@ -392,7 +407,7 @@ if command -v tailscale >/dev/null 2>&1; then
     log "  Tailscale already up"
   else
     log "  Logging in to Tailscale — complete browser auth when prompted"
-    tailscale up || warn "  tailscale up failed (run it manually)"
+    sudo tailscale up || warn "  sudo tailscale up failed (run it manually)"
   fi
 fi
 
@@ -470,16 +485,58 @@ mkdir -p "$HOME/.local/bin"
 [[ -x "$(command -v batcat)" && ! -e "$HOME/.local/bin/bat" ]]  && ln -s "$(command -v batcat)" "$HOME/.local/bin/bat"
 export PATH="$HOME/.local/bin:$PATH"
 
+# Use upstream release binaries on distributions whose APT sources lack these
+# packages. Fastfetch's polyfilled builds also work on older glibc releases.
+install_apt_or_release() (
+  local tool="$1" url="$2" member="$3" tmp
+  command -v "$tool" >/dev/null 2>&1 && return 0
+  if LC_ALL=C apt-cache policy "$tool" |
+    awk '$1 == "Candidate:" && $2 != "(none)" { found = 1 } END { exit !found }'; then
+    log "Installing $tool via apt"
+    if sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$tool"; then
+      return 0
+    fi
+  fi
+  if [[ -z "$url" ]]; then
+    warn "  No $tool release fallback for $(uname -m)"
+    return 1
+  fi
+  log "Installing $tool from its upstream release"
+  tmp="$(mktemp -d)" || return 1
+  trap 'rm -rf -- "$tmp"' EXIT
+  curl -fsSL --retry 2 "$url" -o "$tmp/release.tar.gz" &&
+    tar -xzOf "$tmp/release.tar.gz" "$member" > "$tmp/$tool" &&
+    chmod 0755 "$tmp/$tool" &&
+    "$tmp/$tool" --version >/dev/null &&
+    install -m 0755 "$tmp/$tool" "$HOME/.local/bin/$tool"
+)
+
+FASTFETCH_ASSET=""
+EZA_TARGET=""
+case "$(uname -m)" in
+  x86_64) FASTFETCH_ASSET=fastfetch-linux-amd64-polyfilled; EZA_TARGET=x86_64-unknown-linux-musl ;;
+  aarch64) FASTFETCH_ASSET=fastfetch-linux-aarch64-polyfilled; EZA_TARGET=aarch64-unknown-linux-gnu ;;
+esac
+install_apt_or_release fastfetch \
+  "${FASTFETCH_ASSET:+https://github.com/fastfetch-cli/fastfetch/releases/latest/download/$FASTFETCH_ASSET.tar.gz}" \
+  "$FASTFETCH_ASSET/usr/bin/fastfetch" || warn "  fastfetch install failed"
+install_apt_or_release eza \
+  "${EZA_TARGET:+https://github.com/eza-community/eza/releases/latest/download/eza_$EZA_TARGET.tar.gz}" \
+  "./eza" || warn "  eza install failed"
+
 # ---------------------------------------------------------------------------
 # 2) Rust toolchain (rustup)
 # ---------------------------------------------------------------------------
+# Reuse an existing Rust installation even when the caller's PATH lacks Cargo.
+# shellcheck disable=SC1091
+[[ -f "$HOME/.cargo/env" ]] && source "$HOME/.cargo/env"
 if ! command -v rustup >/dev/null 2>&1; then
   log "Installing Rust toolchain (silent)"
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
-    | sh -s -- -y --no-modify-path --default-toolchain stable
+    | sh -s -- -y --no-modify-path --default-toolchain stable || exit 1
+  # shellcheck disable=SC1091
+  [[ -f "$HOME/.cargo/env" ]] && source "$HOME/.cargo/env"
 fi
-# shellcheck disable=SC1091
-[[ -f "$HOME/.cargo/env" ]] && source "$HOME/.cargo/env"
 rustup component add clippy rustfmt 2>/dev/null || true
 # rustup 偶发安装不完整：component 标记已装但 std 的 .rlib 实际缺失，
 # 会导致后续 cargo install 全部报 can't find crate for std。
@@ -502,7 +559,7 @@ CARGO_TOOLS=(
   "cargo-update:cargo-install-update"
   "cargo-make:cargo-make"
   "vivid:vivid"
-  # eza 改用 apt 预编译二进制（见下方 apt fallback）：cargo 源码编译在 rustc 1.98+
+  # eza 改用 apt 预编译二进制：cargo 源码编译在 rustc 1.98+
   # 会因 palette 0.7.5 的 derive 宏报 `could not find lms/meta in crate`。
   "bottom:btm"
   "bat:bat"
@@ -542,15 +599,6 @@ else
       fi
     fi
   done
-fi
-
-# eza — cargo 源码编译与 rustc 1.98+ 不兼容（palette 0.7.5 的 derive 宏），改用 apt
-# 预编译二进制。Ubuntu universe 的 eza（0.23.x）已足够新，支持别名里用到的
-# --sort=modified / --group-directories-first / --icons 等 flag。
-if ! command -v eza >/dev/null 2>&1; then
-  log "Installing eza via apt (cargo build broken: palette 0.7.5 vs rustc 1.98+)"
-  sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq eza \
-    || warn "  eza install failed (apt unavailable?)"
 fi
 
 # yazi（yazi-fm → yazi / yazi-cli → ya）— cargo 源码编译同样受 palette 0.7.5 影响，
@@ -645,7 +693,17 @@ fi
 # ---------------------------------------------------------------------------
 export ZSH="$ZSH_CUSTOM_DIR"
 if [[ ! -f "$ZSH/oh-my-zsh.sh" ]]; then
-  if [[ -e "$ZSH" || -L "$ZSH" ]]; then
+  # An earlier run can leave just custom plugins behind after a failed install.
+  if [[ -d "$ZSH/custom" && ! -L "$ZSH" && ! -L "$ZSH/custom" &&
+        -z "$(find "$ZSH" -mindepth 1 -maxdepth 1 ! -name custom -print -quit)" ]]; then
+    log "Restoring Oh My Zsh alongside existing custom plugins"
+    (
+      omz_tmp="$(mktemp -d)" || exit 1
+      trap 'rm -rf -- "$omz_tmp"' EXIT
+      git clone --depth=1 --quiet https://github.com/ohmyzsh/ohmyzsh.git "$omz_tmp/ohmyzsh" &&
+        cp -an -- "$omz_tmp/ohmyzsh/." "$ZSH/"
+    ) || warn "  Oh My Zsh restore failed"
+  elif [[ -e "$ZSH" || -L "$ZSH" ]]; then
     warn "Existing incomplete Oh My Zsh directory preserved: $ZSH"
   else
     RUNZSH=no CHSH=no KEEP_ZSHRC=yes \
@@ -1247,7 +1305,12 @@ fi
 # Antigravity CLI (agy): official installer; automatically self-updates.
 if ! command -v agy >/dev/null 2>&1; then
   log "Installing Antigravity CLI (agy)"
-  (set -o pipefail; curl -fsSL https://antigravity.google/cli/install.sh | bash) || warn "  agy install failed"
+  if agy_installer="$(curl -fsSL --retry 2 --retry-all-errors --connect-timeout 10 --max-time 30 \
+    https://antigravity.google/cli/install.sh)"; then
+    bash <<< "$agy_installer" || warn "  agy install failed"
+  else
+    warn "  Could not download the Antigravity installer from antigravity.google"
+  fi
 fi
 export PATH="$HOME/.local/bin:$PATH"
 
@@ -1469,7 +1532,7 @@ if [[ -f "$LOCAL_TOML" ]]; then
   log ".dotter/local.toml already exists"
 else
   log "Creating .dotter/local.toml (packages: common + linux)"
-  printf 'packages = [ "common", "linux" ]\n' > "$LOCAL_TOML"
+  printf 'packages = [ "common", "linux" ]\n' > "$LOCAL_TOML" || exit 1
 fi
 
 # ---------------------------------------------------------------------------
@@ -1547,9 +1610,10 @@ if command -v dotter >/dev/null 2>&1; then
   log "Symlinking dotfiles via dotter"
   # --force: replace stray non-symlink targets with symlinks.
   # --noconfirm: don't pause on the "remove empty directory?" prompt.
-  ( cd "$DOTFILES_DIR" && dotter -v --force --noconfirm ) || warn "dotter exited with errors"
+  ( cd "$DOTFILES_DIR" && dotter -v --force --noconfirm ) || exit 1
 else
-  warn "dotter not on PATH — skipping symlinks. Open a new shell so \$HOME/.cargo/bin is loaded, then re-run."
+  err "dotter not on PATH — cannot deploy symlinks. Open a new shell so \$HOME/.cargo/bin is loaded, then re-run."
+  exit 1
 fi
 
 # ---------------------------------------------------------------------------
