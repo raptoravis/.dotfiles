@@ -113,13 +113,79 @@ curl -sH 'accept: application/dns-json' \
 | `route dns` 输出 `is already configured to route to your tunnel` 但 zone 里没记录 | tunnel 内部 hostname 路由表脏了。dashboard 先删该 zone 下所有同名 DNS 记录，再重跑 `route dns`；`--overwrite-dns` 在某些版本不生效，靠不住 |
 | `failed to sufficiently increase receive buffer size` | Linux UDP buffer 偏小，无害；想消除：`sudo sysctl -w net.core.rmem_max=7500000 net.core.wmem_max=7500000` |
 | `error="Unauthorized"` | `cert.pem` 过期或换号了，重新 `cloudflared tunnel login` |
-| `failed to dial to edge with quic: timeout` + `ip=198.18.x.x` | cloudflared 解析到了 fake-ip（被代理软件 DNS 劫持）。给 Clash / sing-box 加直连规则：`DOMAIN-SUFFIX,argotunnel.com,DIRECT`、`DOMAIN-SUFFIX,cftunnel.com,DIRECT`、`DOMAIN-SUFFIX,cloudflareclient.com,DIRECT` |
+| `failed to dial to edge with quic: timeout` + `ip=198.18.x.x` | 地址来自代理的 fake-IP；fake-IP 本身不代表故障。检查 TUN 能否还原域名、实际分流规则及 UDP 7844 连通性；Windows 的进程直连规则见下文 |
 | `failed to dial to edge with quic: timeout: no recent network activity`（IP 是 Cloudflare 地址，例如 `198.41.x.x` 或 `2606:4700`） | 检查 UDP 7844 连通性和 TUN MTU。若网络只允许 TCP 7844，可用 `protocol: http2` |
 | `You requested 4 HA connections but I can give you at most 2` | 免费版服务端硬上限 2。在 `config.yml` 加 `ha-connections: 2` |
 | `"cloudflared tunnel run" accepts only one argument` | `--ha-connections 2` 之类的 flag 必须放在 `run` 之后、tunnel 名之前：`cloudflared tunnel run --ha-connections 2 home` |
 | 1016 Origin DNS error | CF 边缘没找到 hostname → tunnel 的有效路由。99% 是 DNS 这条 CNAME 缺失 / 灰云 / 指向已删 tunnel UUID。dashboard 看 zone 里 CNAME 的 target 和云朵颜色 |
+| 1033 Cloudflare Tunnel error | Cloudflare 找不到可用 connector。服务显示 Running 不等于隧道连通；检查 `tunnel info` 和服务日志 |
+| `TLS handshake with edge error: EOF` | 检查到边缘节点的实际代理分流；域名直连规则可能覆盖不到真实 IP 连接。不要只凭 EOF 就认定是后量子 TLS 问题，见下文 |
 | 502 Bad Gateway | Tunnel 路由 OK，但 cloudflared 连不到本地服务。`curl http://localhost:<port>` 确认源站在跑 |
 | 域名打不开但 `tunnel info` 显示 connected | DNS 还没生效，或浏览器缓存；DoH 验证 CNAME 指向 `<UUID>.cfargotunnel.com` |
+
+### Windows / Clash：1033 与 TLS EOF 排查记录（2026-12-09）
+
+本次 `tunan.ccwu.cc` 返回 1033。本地 `http://localhost:37856` 返回 200，Windows
+`cloudflared` 服务显示 Running，但 `cloudflared tunnel info com` 没有活跃连接，日志持续出现
+`TLS handshake with edge error: EOF`。故障发生在 connector 到 Cloudflare 边缘的连接阶段。
+
+**原因与证据**：Clash Verge / Mihomo 开启 TUN 和 fake-IP。已有的
+`DOMAIN-SUFFIX,argotunnel.com,DIRECT` 能让节点域名直连，但真实边缘 IP 会落入
+`IP-CIDR,198.41.128.0/17` 对应的 `Cloudflare` 代理组，形成不同的出站路径。
+
+- 使用 `h2.cftunnel.com` 作为 TLS ServerName，连接节点域名成功，连接日志中的两个真实 IP
+  （`198.41.192.107`、`198.41.200.73`）均收到 EOF；后量子曲线与传统 P-256 的结果一致。
+- 改为进程直连后，两个真实 IP 的后量子和 P-256 TLS 握手、证书校验均成功。
+- Mihomo 的连接记录确认实际 `cloudflared.exe` 命中 `ProcessName`，出站链为 `DIRECT`。
+
+因此本次原因是代理分流路径，而非后量子 TLS 不兼容。重启后恢复与重新解析节点域名、
+命中域名直连规则相符；仅重启不能覆盖之后再次使用真实 IP 的情况。
+
+**持久化修复**：在 Clash Verge 的全局扩展脚本 `profiles/Script.js` 中，将下面规则加入已有的
+`customRules`，并确保这些规则插入订阅规则之前：
+
+```javascript
+'PROCESS-NAME,cloudflared.exe,DIRECT',
+```
+
+对应的 Mihomo YAML 规则如下；可保留已有的域名直连规则：
+
+```yaml
+rules:
+  - PROCESS-NAME,cloudflared.exe,DIRECT
+  - DOMAIN-SUFFIX,argotunnel.com,DIRECT
+  - DOMAIN-SUFFIX,cftunnel.com,DIRECT
+  - DOMAIN-SUFFIX,cloudflareclient.com,DIRECT
+  # 后接原有订阅规则
+```
+
+该进程名规则适用于 Windows。应修改持久化的扩展脚本并重新应用配置；只修改生成的
+`clash-verge.yaml` 会在下次生成时被覆盖。保留 `protocol: http2`，无需关闭 TUN 或全局代理。
+
+应用规则后，在管理员 PowerShell 中重启并验证（`com` 和本地端口按实际配置替换）：
+
+```powershell
+Restart-Service cloudflared
+Get-Service cloudflared
+cloudflared tunnel info com
+Get-Content 'C:\ProgramData\cloudflared\cloudflared.log' -Tail 40
+curl.exe -s -o NUL -w 'HTTP %{http_code}\n' http://localhost:37856
+```
+
+这里的日志路径由仓库的安装脚本配置。服务实际使用的配置位于
+`C:\Windows\System32\config\systemprofile\.cloudflared\config.yml`，
+排查时不要只检查用户目录下的副本。等待连接注册后，再检查 `tunnel info` 和日志；
+若尚未注册，应继续排查，而不是仅依据服务的 Running 状态判断恢复。
+
+本次修复后重新启动服务，确认两个 HTTP/2 连接注册成功，实际进程连接命中直连规则，
+本地应用返回 200。公网返回 302 到 Cloudflare Access 登录页；这个跳转本身不能证明
+源站可用，仍需登录后检查业务页面。本次未验证登录后的页面。
+
+**后量子 TLS 注意事项**：本次使用的 `cloudflared 2026.12.0` 会为 HTTP/2 边缘连接显式设置
+`CurvePreferences`，不能依赖 `GODEBUG=tlsmlkem=0` 覆盖这份曲线列表。安装脚本中现有的
+该环境变量不是本次恢复的依据；测试保留后量子曲线也能成功，勿因此禁用证书校验。
+参见 [该版本的曲线配置实现](https://github.com/cloudflare/cloudflared/blob/2026.12.0/crypto/curves.go)
+及 [Cloudflare Tunnel 排错文档](https://developers.cloudflare.com/tunnel/troubleshooting/)。
 
 ## 纯 CLI 管理原则（强烈推荐）
 
