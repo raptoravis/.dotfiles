@@ -26,6 +26,7 @@ from .shell import (
     http_get_json,
     http_get_text,
     http_head_final_url,
+    preferred_powershell,
     prepend_path,
     run_cmd,
     which,
@@ -49,7 +50,7 @@ def _run_ps1_url(ctx: InstallContext, url: str, extra_args: list[str], prefix: s
         return False
     try:
         res = run_cmd(
-            ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(tmp_file), *extra_args],
+            [preferred_powershell(ctx), '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(tmp_file), *extra_args],
             ctx,
             capture=False,
         )

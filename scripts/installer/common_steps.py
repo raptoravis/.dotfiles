@@ -9,7 +9,15 @@ import urllib.error
 from pathlib import Path
 
 from .context import InstallContext
-from .shell import cmd_exists, http_download, http_get_text, is_proxy_reachable, prepend_path, run_cmd
+from .shell import (
+    cmd_exists,
+    http_download,
+    http_get_text,
+    is_proxy_reachable,
+    preferred_powershell,
+    prepend_path,
+    run_cmd,
+)
 
 
 _OHMYZSH_PLUGINS: tuple[tuple[str, str], ...] = (
@@ -121,7 +129,7 @@ def install_uv_and_tools(ctx: InstallContext) -> None:
             try:
                 http_download('https://astral.sh/uv/install.ps1', tmp_ps1, timeout=60, env=ctx.env)
                 run_cmd(
-                    ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(tmp_ps1)],
+                    [preferred_powershell(ctx), '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(tmp_ps1)],
                     ctx,
                     capture=False,
                 )

@@ -9,6 +9,8 @@ import os
 import shutil
 import socket
 import subprocess
+import time
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -104,6 +106,41 @@ def cmd_exists(cmd: str, ctx: InstallContext | None = None, *, local_only: bool 
     return which(cmd, ctx, local_only=local_only) is not None
 
 
+def preferred_powershell(ctx: InstallContext | None = None) -> str:
+    """Return ``pwsh`` when PowerShell 7+ is on PATH, falling back to Windows PowerShell 5.1.
+
+    PowerShell 7 uses .NET ``HttpClient`` (honoring ``HTTP_PROXY``/``HTTPS_PROXY`` and TLS 1.3),
+    avoiding Windows PowerShell 5.1 ``Invoke-WebRequest`` proxy/TLS EOF failures on large downloads.
+    """
+    return 'pwsh' if cmd_exists('pwsh', ctx) else 'powershell'
+
+
+_POWERSHELL_EXES = frozenset({'powershell', 'powershell.exe', 'pwsh', 'pwsh.exe'})
+
+
+def _sanitize_powershell_env(
+    argv: list[str] | str, run_env: dict[str, str], explicit_env: dict[str, str] | None
+) -> None:
+    """Drop inherited PSModulePath when spawning Windows PowerShell or pwsh.
+
+    When Python is launched from PowerShell 7 (``pwsh``), ``os.environ`` carries PowerShell 7's
+    ``PSModulePath`` (containing .NET Core binary modules such as ``PackageManagement`` ahead of
+    Windows PowerShell's modules). Inheriting that value into ``powershell.exe`` breaks Windows
+    PowerShell 5.1 module auto-loading (e.g. ``Get-PackageProvider`` fails with
+    ``CommandNotFoundException``). Unsetting ``PSModulePath`` lets each PowerShell edition build
+    its own native module path unless the caller explicitly sets it via ``env``.
+    """
+    if not isinstance(argv, list) or not argv:
+        return
+    exe_name = argv[0].replace('\\', '/').rsplit('/', 1)[-1].lower()
+    if exe_name not in _POWERSHELL_EXES:
+        return
+    if explicit_env and any(k.upper() == 'PSMODULEPATH' for k in explicit_env):
+        return
+    for key in [k for k in run_env if k.upper() == 'PSMODULEPATH']:
+        del run_env[key]
+
+
 def _resolve_windows_argv(argv: list[str], env: dict[str, str]) -> list[str]:
     if not argv:
         return argv
@@ -134,6 +171,8 @@ def run_cmd(
         effective_argv = _resolve_windows_argv(argv, run_env)
     elif shell:
         effective_argv = argv[0] if len(argv) == 1 else ' '.join(argv)
+    if not shell:
+        _sanitize_powershell_env(effective_argv, run_env, env)
     try:
         completed = subprocess.run(  # noqa: S603
             effective_argv,
@@ -177,17 +216,36 @@ def _build_url_opener(env: dict[str, str] | None = None) -> urllib.request.Opene
     return urllib.request.build_opener(urllib.request.ProxyHandler(proxies))
 
 
+def _should_retry_http_error(exc: BaseException) -> bool:
+    if isinstance(exc, urllib.error.HTTPError):
+        return exc.code >= 500 or exc.code == 429
+    return isinstance(exc, (urllib.error.URLError, TimeoutError, ConnectionError))
+
+
 def http_get_bytes(
-    url: str, *, timeout: int = 30, headers: dict[str, str] | None = None, env: dict[str, str] | None = None
+    url: str,
+    *,
+    timeout: int = 30,
+    headers: dict[str, str] | None = None,
+    env: dict[str, str] | None = None,
+    retries: int = 3,
 ) -> bytes:
-    """Fetch raw bytes from an HTTP(S) URL."""
+    """Fetch raw bytes from an HTTP(S) URL with retry on transient network/TLS errors."""
     req_headers = {'User-Agent': 'dotfiles-installer'}
     if headers:
         req_headers.update(headers)
-    req = urllib.request.Request(url, headers=req_headers)  # noqa: S310
     opener = _build_url_opener(env)
-    with opener.open(req, timeout=timeout) as resp:
-        return resp.read()
+    attempts = max(1, retries)
+    for attempt in range(1, attempts + 1):
+        req = urllib.request.Request(url, headers=req_headers)  # noqa: S310
+        try:
+            with opener.open(req, timeout=timeout) as resp:
+                return resp.read()
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+            if attempt >= attempts or not _should_retry_http_error(exc):
+                raise
+            time.sleep(float(attempt))
+    raise AssertionError('unreachable')
 
 
 def http_get_text(
@@ -211,30 +269,53 @@ def http_download(
     timeout: int = 120,
     headers: dict[str, str] | None = None,
     env: dict[str, str] | None = None,
+    retries: int = 3,
 ) -> Path:
-    """Download an HTTP(S) URL directly to a destination file."""
+    """Download an HTTP(S) URL directly to a destination file with retry on transient errors."""
     req_headers = {'User-Agent': 'dotfiles-installer'}
     if headers:
         req_headers.update(headers)
-    req = urllib.request.Request(url, headers=req_headers)  # noqa: S310
     dest.parent.mkdir(parents=True, exist_ok=True)
     opener = _build_url_opener(env)
-    with opener.open(req, timeout=timeout) as resp, dest.open('wb') as out:
-        shutil.copyfileobj(resp, out)
-    return dest
+    attempts = max(1, retries)
+    for attempt in range(1, attempts + 1):
+        req = urllib.request.Request(url, headers=req_headers)  # noqa: S310
+        try:
+            with opener.open(req, timeout=timeout) as resp, dest.open('wb') as out:
+                shutil.copyfileobj(resp, out)
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+            if attempt >= attempts or not _should_retry_http_error(exc):
+                raise
+            time.sleep(float(attempt))
+        else:
+            return dest
+    raise AssertionError('unreachable')
 
 
 def http_head_final_url(
-    url: str, *, timeout: int = 30, headers: dict[str, str] | None = None, env: dict[str, str] | None = None
+    url: str,
+    *,
+    timeout: int = 30,
+    headers: dict[str, str] | None = None,
+    env: dict[str, str] | None = None,
+    retries: int = 3,
 ) -> str:
-    """Issue a HEAD request and return the final redirected URL."""
+    """Issue a HEAD request and return the final redirected URL with retry on transient errors."""
     req_headers = {'User-Agent': 'dotfiles-installer'}
     if headers:
         req_headers.update(headers)
-    req = urllib.request.Request(url, headers=req_headers, method='HEAD')  # noqa: S310
     opener = _build_url_opener(env)
-    with opener.open(req, timeout=timeout) as resp:
-        return resp.geturl()
+    attempts = max(1, retries)
+    for attempt in range(1, attempts + 1):
+        req = urllib.request.Request(url, headers=req_headers, method='HEAD')  # noqa: S310
+        try:
+            with opener.open(req, timeout=timeout) as resp:
+                return resp.geturl()
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+            if attempt >= attempts or not _should_retry_http_error(exc):
+                raise
+            time.sleep(float(attempt))
+    raise AssertionError('unreachable')
 
 
 def sha256_file(path: Path) -> str:

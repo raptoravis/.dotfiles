@@ -72,6 +72,12 @@ def main(argv: list[str] | None = None, *, repo_root: Path | None = None) -> int
     env = dict(os.environ)
 
     plat = detect_platform(override=args.platform, env=env)
+    if plat.is_windows:
+        # Drop PSModulePath inherited from a parent PowerShell 7 (pwsh) session so neither
+        # direct powershell.exe calls nor indirect wrappers (e.g. scoop.cmd -> powershell.exe)
+        # load .NET Core PS 7 modules into Windows PowerShell 5.1.
+        for key in [k for k in env if k.upper() == 'PSMODULEPATH']:
+            del env[key]
     default_root = repo_root if repo_root is not None else Path(__file__).resolve().parents[2]
     dotfiles_dir = Path(args.dotfiles_dir or env.get('DOTFILES_DIR') or str(default_root)).expanduser().resolve()
     if not args.uninstall_agents:

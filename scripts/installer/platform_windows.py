@@ -28,6 +28,7 @@ from .shell import (
     http_download,
     http_get_json,
     http_get_text,
+    preferred_powershell,
     prepend_path,
     run_cmd,
     sha256_file,
@@ -146,7 +147,7 @@ def _install_scoop(ctx: InstallContext) -> None:
     installer = Path(tempfile.gettempdir()) / 'scoop-install.ps1'
     try:
         http_download('https://get.scoop.sh', installer, timeout=60, env=ctx.env)
-        args = ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(installer)]
+        args = [preferred_powershell(ctx), '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(installer)]
         if ctx.platform.is_admin:
             args.append('-RunAsAdmin')
         run_cmd(args, ctx, capture=False)
@@ -577,14 +578,25 @@ def _install_powershell_modules_and_profile(ctx: InstallContext) -> None:
     ctx.log('Installing PowerShell modules from PSGallery')
     mod_list = ', '.join(f"'{m}'" for m in _PS_MODULES)
     ps = (
-        'if (-not (Get-PackageProvider -Name NuGet -ErrorAction SilentlyContinue)) { '
-        'Install-PackageProvider -Name NuGet -Scope CurrentUser -Force -ErrorAction SilentlyContinue | Out-Null }; '
-        'Set-PSRepository -Name PSGallery -InstallationPolicy Trusted -ErrorAction SilentlyContinue; '
-        f'foreach ($m in @({mod_list})) {{ '
-        'if (-not (Get-Module -ListAvailable -Name $m)) { '
+        f'$missing = @(@({mod_list}) | Where-Object {{ -not (Get-Module -ListAvailable -Name $_) }}); '
+        'if ($missing.Count -gt 0) { '
+        '[Net.ServicePointManager]::SecurityProtocol = '
+        '[Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; '
+        "if (-not (Get-PackageProvider -Name NuGet -ListAvailable -ErrorAction SilentlyContinue | Where-Object { $_.Version -ge [version]'2.8.5.201' })) { "
+        'Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Scope CurrentUser -Force -ForceBootstrap -ErrorAction SilentlyContinue | Out-Null }; '
+        "if ((Get-PSRepository -Name PSGallery -ErrorAction SilentlyContinue).InstallationPolicy -ne 'Trusted') { "
+        'Set-PSRepository -Name PSGallery -InstallationPolicy Trusted -ErrorAction SilentlyContinue }; '
+        'foreach ($m in $missing) { '
         'Install-Module -Name $m -Scope CurrentUser -Force -AllowClobber -ErrorAction Continue } }'
     )
-    _run_ps(ctx, ps, capture=False)
+    for shell_name in ('powershell', 'pwsh'):
+        if not cmd_exists(shell_name, ctx):
+            continue
+        run_cmd(
+            [shell_name, '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', ps],
+            ctx,
+            capture=False,
+        )
 
     dotfiles_profile = ctx.dotfiles_dir / 'windows' / 'powershell' / 'Microsoft.PowerShell_profile.ps1'
     if not dotfiles_profile.is_file():
