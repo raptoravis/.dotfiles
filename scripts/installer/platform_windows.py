@@ -169,8 +169,16 @@ def _ensure_scoop_and_git(ctx: InstallContext) -> None:
         _install_scoop(ctx)
     else:
         ver_res = run_cmd(['scoop', '--version'], ctx)
-        first = ver_res.stdout.splitlines()[0] if ver_res.ok and ver_res.stdout.strip() else 'installed'
-        ctx.log(f'Scoop already installed: {first}')
+        version = ''
+        if ver_res.ok:
+            for raw_line in ver_res.stdout.splitlines():
+                line = raw_line.strip().removeprefix('Current Scoop version:').strip()
+                if not line:
+                    continue
+                if not line.endswith(':'):
+                    version = line
+                break
+        ctx.log(f'Scoop already installed: {version or "version unavailable"}')
 
     if not cmd_exists('git', ctx):
         ctx.log('Installing git via Scoop')
