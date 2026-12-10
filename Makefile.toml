@@ -37,11 +37,11 @@ dependencies = [
 [tasks.install-ai-clis]
 description = "Install AI coding tools with native installers and npm"
 windows_alias = "install-ai-clis-windows"
-script = ["bash common/scripts/install-ai-clis.sh"]
+script = ["python3 install.py --ai-clis-only"]
 
 [tasks.install-ai-clis-windows]
-command = "powershell"
-args = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "common/scripts/install-ai-clis-windows.ps1"]
+command = "python"
+args = ["install.py", "--ai-clis-only"]
 
 [tasks.install-rust]
 description = "Install Rust toolchain components."
@@ -57,7 +57,7 @@ script = [
     "cargo install cargo-make",
     "cargo install vivid",
     # eza 不再走 cargo：palette 0.7.5 与 rustc 1.98+ 的 derive 宏不兼容。
-    # 改为 install-linux.sh 用 apt（Linux）/ Brewfile 用 brew（macOS）安装。
+    # 改为 install.py 用 apt（Linux）/ Brewfile 用 brew（macOS）安装。
     "cargo install bottom",
     "cargo install bat",
 ]

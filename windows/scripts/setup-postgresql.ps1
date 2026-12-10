@@ -147,5 +147,5 @@ if (Test-Path -LiteralPath $tailscaleExe) {
         Write-Warning 'Tailscale is installed but not connected. Run: tailscale up'
     }
 } else {
-    Write-Warning 'Tailscale is not installed yet. Run install-windows.ps1 first.'
+    Write-Warning 'Tailscale is not installed yet. Run `python install.py` first.'
 }

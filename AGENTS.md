@@ -7,23 +7,22 @@ This is a unix-first dotfiles repository with platform-specific host layers.
 configuration used across machines. `macos/` contains macOS-only GUI and window
 manager settings. `windows/` contains Windows host assets such as PowerShell,
 AutoHotkey, bundled utilities, and WSL configuration. `.dotter/` defines symlink
-deployment. `docs/` holds supporting notes, while `install-*.sh` and
-`install-windows.ps1` are the bootstrap entry points.
+deployment. `docs/` holds supporting notes, while `install.py` (backed by
+`scripts/installer/`) is the unified cross-platform bootstrap entry point.
 
 ## Build, Test, and Development Commands
 
 Use `cargo make help` for the short command list and `cargo make info` for the
 full task inventory. `cargo make init` performs the normal setup flow. Use
 `cargo make dotfiles-check` to validate Dotter configuration without deploying,
-and `cargo make deploy` to apply symlinks. Platform bootstraps are
-`./install-mac.sh`, `./install-linux.sh`, and
-`powershell -ExecutionPolicy Bypass -File .\install-windows.ps1`.
+and `cargo make deploy` to apply symlinks. Platform bootstrap uses the unified Python entry point: `python3 install.py`
+(macOS/Linux/WSL) or `python install.py` (Windows).
 
 ## Coding Style & Naming Conventions
 
 Keep changes scoped to the relevant platform or shared layer. Prefer
 lowercase, hyphenated names for shell scripts and task names, matching existing
-patterns such as `install-linux.sh` and `dotfiles-check`. Lua uses Stylua
+patterns such as `dotfiles-check`. Lua uses Stylua
 settings from `common/linters/stylua.toml`: 4-space indents, 120 columns, Unix
 line endings. Python tooling follows `common/linters/ruff.toml`: 4-space
 indents, 120 columns, single quotes where practical. Keep scripts idempotent and
@@ -31,10 +30,10 @@ safe to rerun.
 
 ## Testing Guidelines
 
-There is no dedicated test suite. Validate changes with the narrowest relevant
-command: `cargo make dotfiles-check` for Dotter mappings, `bash -n
-install-linux.sh install-mac.sh` for shell syntax, and PowerShell parser checks
-for `install-windows.ps1`. For editor or shell config edits, test in the target
+Validate changes with the narrowest relevant command: `cargo make
+dotfiles-check` for Dotter mappings, and `pytest` plus
+`ruff check --config common/linters/ruff.toml install.py scripts/installer` for
+the Python installer. For editor or shell config edits, test in the target
 platform before merging.
 
 ## Commit & Pull Request Guidelines

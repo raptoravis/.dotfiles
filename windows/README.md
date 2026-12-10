@@ -11,7 +11,7 @@ REG ADD HKCU\Software\Classes\ms-officeapp\Shell\Open\Command /t REG_SZ /d rundl
 
 ## PostgreSQL over Tailscale
 
-`install-windows.ps1` installs Tailscale. Sign in once on each machine that
+`install.py` installs Tailscale. Sign in once on each machine that
 needs database access. Only the Windows machine hosting PostgreSQL needs to run
 the database setup script from an elevated PowerShell prompt:
 
@@ -43,6 +43,6 @@ project's PostgreSQL driver scheme and explicitly disables PostgreSQL TLS;
 Tailscale already encrypts the network path. It refuses to overwrite an
 existing target database.
 
-On another application machine, run `install-windows.ps1`, sign in to the same
+On another application machine, run `python install.py`, sign in to the same
 tailnet, and pull or otherwise transfer the project's env file. Tailscale
 provides the private network path but does not distribute PostgreSQL passwords.

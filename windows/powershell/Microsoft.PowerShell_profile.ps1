@@ -1,5 +1,5 @@
 ﻿# Microsoft.PowerShell_profile.ps1
-# Loaded by $PROFILE (wired by install-windows.ps1).
+# Loaded by $PROFILE (wired by install.py).
 # Runtime configuration for PowerShell modules installed via PSGallery.
 
 # PSReadLine — predictive intellisense + history dropdown + tab menu

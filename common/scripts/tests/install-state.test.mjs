@@ -20,8 +20,6 @@ test('shared less-than CLI remains available to desktop version guards', () => {
         const result = spawnSync(process.execPath, [helper, 'less-than', left, right]);
         assert.equal(result.status, status);
     }
-    assert.match(fs.readFileSync(path.resolve(import.meta.dirname, '../install-npm-cli.ps1'), 'utf8'), /function Test-SemverLt/);
-    assert.match(fs.readFileSync(path.resolve(import.meta.dirname, '../install-npm-cli.sh'), 'utf8'), /semver_lt\(\)/);
 });
 test('npm command traces preserve unknown installs and perform zero mutations on repeated unchanged runs', t => {
     const temp=fs.mkdtempSync(path.join(os.tmpdir(),'npm-state-')); t.after(()=>fs.rmSync(temp,{recursive:true,force:true}));
@@ -51,21 +49,17 @@ test('npm command traces preserve unknown installs and perform zero mutations on
         if(['partial','invalid','wrong-name'].includes(scenario))assert.equal(installedState(root,pkg),'unknown');
     }
 });
-test('all npm and native entry points delegate to shared guards', () => {
-    const root=path.resolve(import.meta.dirname,'../../..');
-    for(const platform of ['linux','mac']){
-        const s=fs.readFileSync(path.join(root,`install-${platform}.sh`),'utf8');
-        assert.match(s,/source "\$DOTFILES_DIR\/common\/scripts\/install-npm-cli.sh"/);
-        assert.match(s,/install-omp-native.sh/);assert.doesNotMatch(s,/Repairing incomplete/);
-        for(const helper of ['refresh_checkout','ensure_skill_link'])assert.match(s,new RegExp(helper));
+test('unified Python installer and Makefile delegate to shared guards', () => {
+    const root = path.resolve(import.meta.dirname, '../../..');
+    const entry = fs.readFileSync(path.join(root, 'install.py'), 'utf8');
+    assert.match(entry, /scripts\.installer\.cli/);
+    const agents = fs.readFileSync(path.join(root, 'scripts/installer/agents.py'), 'utf8');
+    for (const helper of ['npm_install_if_stale', 'npm_install_if_missing', 'npm_migrate_legacy', 'refresh_checkout', 'ensure_skill_link']) {
+        assert.match(agents, new RegExp(helper));
     }
-    const ps=fs.readFileSync(path.join(root,'install-windows.ps1'),'utf8');assert.match(ps,/install-npm-cli.ps1/);assert.match(ps,/Set-SkillLink/);assert.doesNotMatch(ps,/re-cloning/);
-    const make=fs.readFileSync(path.join(root,'Makefile.toml'),'utf8');assert.match(make,/script = \["bash common\/scripts\/install-ai-clis.sh"\]/);
-    for(const file of ['install-ai-clis.sh','install-ai-clis-windows.ps1']){
-        const s=fs.readFileSync(path.join(root,'common/scripts',file),'utf8');
-        for(const tool of ['npm-cli','claude-native','omp-native','grok-native'])assert.ok(s.includes(`install-${tool}`));
-        assert.ok(s.includes('--ignore-scripts'));assert.match(s,/command -v agy|Get-Command agy/);
-    }
+    const make = fs.readFileSync(path.join(root, 'Makefile.toml'), 'utf8');
+    assert.match(make, /python3 install\.py --ai-clis-only/);
+    assert.match(make, /args = \["install\.py", "--ai-clis-only"\]/);
 });
 
 test('missing-only policy validates state and avoids upgrading existing packages', t => {

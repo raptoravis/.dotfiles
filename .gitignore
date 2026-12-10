@@ -67,7 +67,6 @@ reasonix.toml
 .omc/
 .omx/
 .agent-teams/
-install-linux.sh
 .scratch/
 
 # Local BMad plans and workflow output
