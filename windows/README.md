@@ -1,5 +1,13 @@
 # Windows Changes
 
+## GitHub desktop application restore
+
+See [desktop-apps.md](desktop-apps.md) for the local software inventory, pinned GitHub
+installers, and migration commands. Run `python install.py --scan-desktop-apps` to
+refresh the inventory or `python install.py --desktop-apps-only --dry-run` to preview restoration.
+Desktop application installation requires `--init`: use `python install.py --init` for
+initial setup, or `python install.py --init --desktop-apps-only` for just these apps.
+
 ## Disable 'Microsoft Hotkeys'
 
 To disable the annoying hotkeys that open microsft apps like copilot, teams, linkedin, etc

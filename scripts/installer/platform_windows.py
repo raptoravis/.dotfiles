@@ -69,7 +69,7 @@ _SCOOP_PROC_NAMES: dict[str, tuple[str, ...]] = {
     'windows-terminal': ('WindowsTerminal', 'OpenConsole'),
 }
 
-_WINGET_APPS: tuple[str, ...] = ('Microsoft.PowerToys', 'Microsoft.Coreutils', 'Tailscale.Tailscale', 'PixPin.PixPin')
+_WINGET_APPS: tuple[str, ...] = ('Microsoft.PowerToys', 'Tailscale.Tailscale', 'PixPin.PixPin')
 
 _WINDOWS_CARGO_TOOLS: list[tuple[str, str]] = [
     ('dotter', 'dotter'),
@@ -780,12 +780,6 @@ def run_windows_install(ctx: InstallContext) -> int:
     install_rust_toolchain(ctx)
     install_cargo_tools(ctx, _WINDOWS_CARGO_TOOLS)
     _install_or_upgrade_psmux(ctx)
-
-    if not cmd_exists('coreutils', ctx) and cmd_exists('cargo', ctx):
-        ctx.log('Installing coreutils (feat_Tier1)')
-        run_cmd(
-            ['cargo', 'install', 'coreutils', '--no-default-features', '--features', 'feat_Tier1'], ctx, capture=False
-        )
 
     _install_powershell_modules_and_profile(ctx)
     install_uv_and_tools(ctx)

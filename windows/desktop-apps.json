@@ -1,0 +1,457 @@
+{
+  "schema_version": 1,
+  "platform": "windows",
+  "apps": [
+    {
+      "id": "orca",
+      "name": "Orca",
+      "display_name_pattern": "Orca(?: \\d.*)?",
+      "repository": "stablyai/orca",
+      "observed_version": "1.4.302",
+      "source_evidence": "registry URLInfoAbout + resources/app-update.yml",
+      "architectures": [
+        "x64"
+      ],
+      "installer_args": [
+        "/S"
+      ],
+      "notes": "Pinned to the locally observed version. UAC may require confirmation.",
+      "release": {
+        "version": "1.4.302",
+        "tag": "v1.4.302",
+        "asset": "orca-windows-setup.exe",
+        "url": "https://github.com/stablyai/orca/releases/download/v1.4.302/orca-windows-setup.exe",
+        "sha256": "a7cb03e60b10dc398028937c08cd6314fc4f08500e3240a121d60051183d0b4f"
+      }
+    },
+    {
+      "id": "multica",
+      "name": "Multica",
+      "display_name_pattern": "Multica(?: \\d.*)?",
+      "repository": "multica-ai/multica",
+      "observed_version": "0.14.3",
+      "source_evidence": "resources/app-update.yml",
+      "architectures": [
+        "x64"
+      ],
+      "installer_args": [
+        "/S"
+      ],
+      "notes": "Pinned to the locally observed version. UAC may require confirmation.",
+      "release": {
+        "version": "0.14.3",
+        "tag": "v0.14.3",
+        "asset": "multica-desktop-0.14.3-windows-x64.exe",
+        "url": "https://github.com/multica-ai/multica/releases/download/v0.14.3/multica-desktop-0.14.3-windows-x64.exe",
+        "sha256": "b4f044029caf461e9b75024b836ebf88620ec1ddcceded8d20b3681622bdc5ac"
+      }
+    },
+    {
+      "id": "tools3000",
+      "name": "Tools3000",
+      "display_name_pattern": "Tools3000(?: \\d.*)?",
+      "repository": "yuan278501381/Tools3000",
+      "observed_version": "1.6.42",
+      "source_evidence": "registry URLInfoAbout",
+      "architectures": [
+        "x64"
+      ],
+      "installer_args": [
+        "/VERYSILENT",
+        "/SUPPRESSMSGBOXES",
+        "/NORESTART",
+        "/SP-"
+      ],
+      "notes": "Pinned to the locally observed version. UAC may require confirmation.",
+      "release": {
+        "version": "1.6.42",
+        "tag": "v1.6.42",
+        "asset": "Tools3000-v1.6.42-Setup.exe",
+        "url": "https://github.com/yuan278501381/Tools3000/releases/download/v1.6.42/Tools3000-v1.6.42-Setup.exe",
+        "sha256": "2326c675606431f1e35661a975b148383f2d448a628d302802137817d0fc5bf7"
+      }
+    },
+    {
+      "id": "argus",
+      "name": "Argus",
+      "display_name_pattern": "Argus(?: \\d.*)?",
+      "repository": "Ray-lea/Argus",
+      "observed_version": "0.8.0",
+      "source_evidence": "registry homepage argustask.com matches repository homepage",
+      "architectures": [
+        "x64"
+      ],
+      "installer_args": [
+        "/S"
+      ],
+      "notes": "Pinned to the locally observed version. UAC may require confirmation.",
+      "release": {
+        "version": "0.8.0",
+        "tag": "v0.8.0",
+        "asset": "Argus_0.8.0_x64-setup.exe",
+        "url": "https://github.com/Ray-lea/Argus/releases/download/v0.8.0/Argus_0.8.0_x64-setup.exe",
+        "sha256": "3ef13de9a3832f3ce8faa6bbb064911196f18e4cdcc783640730914ed4cb6689"
+      }
+    },
+    {
+      "id": "winc",
+      "name": "Winc",
+      "display_name_pattern": "Winc(?: \\d.*)?",
+      "repository": "DEEIX-AI/Winc",
+      "observed_version": "0.2.719",
+      "source_evidence": "installation NOTICE Source URL",
+      "architectures": [
+        "x64"
+      ],
+      "installer_args": [],
+      "notes": "Pinned to the locally observed version. Installer UI may require interaction.",
+      "release": {
+        "version": "0.2.719",
+        "tag": "v0.2.719",
+        "asset": "Winc-0.2.719-windows-x64-setup.exe",
+        "url": "https://github.com/DEEIX-AI/Winc/releases/download/v0.2.719/Winc-0.2.719-windows-x64-setup.exe",
+        "sha256": "d29d7c1fe78577f06af9944fd90106d592115f3d43248e076296da14ec21b222"
+      }
+    },
+    {
+      "id": "ds-bot",
+      "name": "DS Bot",
+      "display_name_pattern": "DS\\ Bot(?: \\d.*)?",
+      "repository": "Fei2411/DS-Bot",
+      "observed_version": "0.2.6",
+      "source_evidence": "registry URLInfoAbout + resources/app-update.yml",
+      "architectures": [
+        "x64"
+      ],
+      "installer_args": [
+        "/S"
+      ],
+      "notes": "Pinned to the locally observed version. UAC may require confirmation.",
+      "release": {
+        "version": "0.2.6",
+        "tag": "v0.2.6",
+        "asset": "DS-Bot-0.2.6-win-x64.exe",
+        "url": "https://github.com/Fei-Craft/DS-Bot/releases/download/v0.2.6/DS-Bot-0.2.6-win-x64.exe",
+        "sha256": "11ce0cda8c0122430485dc91da7502900cba02f20744d0e75d8d022bf5a957d2"
+      }
+    },
+    {
+      "id": "openmausbot",
+      "name": "OpenMausBot",
+      "display_name_pattern": "OpenMausBot(?: \\d.*)?",
+      "repository": "milind-soni/OpenMausBot",
+      "observed_version": "0.1.153",
+      "source_evidence": "registry URLInfoAbout + resources/app-update.yml",
+      "architectures": [
+        "x64"
+      ],
+      "installer_args": [
+        "/S"
+      ],
+      "notes": "Pinned to the locally observed version. UAC may require confirmation.",
+      "release": {
+        "version": "0.1.153",
+        "tag": "v0.1.153",
+        "asset": "OpenMausBot-0.1.153-setup.exe",
+        "url": "https://github.com/milind-soni/OpenMausBot/releases/download/v0.1.153/OpenMausBot-0.1.153-setup.exe",
+        "sha256": "e4f150a08bdb237a5734639925c5c3973bebf935ed70d613ec1268fd8710b9ac"
+      }
+    },
+    {
+      "id": "t3code",
+      "name": "T3 Code (Beta)",
+      "display_name_pattern": "T3\\ Code\\ \\(Beta\\)(?: \\d.*)?",
+      "repository": "pingdotgg/t3code",
+      "observed_version": "0.1.14",
+      "source_evidence": "resources/app-update.yml",
+      "architectures": [
+        "x64"
+      ],
+      "installer_args": [
+        "/S"
+      ],
+      "notes": "Pinned to the locally observed version. UAC may require confirmation.",
+      "release": {
+        "version": "0.1.14",
+        "tag": "v0.1.14",
+        "asset": "T3-Code-0.1.14-x64.exe",
+        "url": "https://github.com/pingdotgg/t3code/releases/download/v0.1.14/T3-Code-0.1.14-x64.exe",
+        "sha256": "8c1f0d19635dad6d309a54bc22bb7b6fe2fd824c959cefdc03c4ffecbe6dcb53"
+      }
+    },
+    {
+      "id": "antigravity-tools",
+      "name": "Antigravity Tools",
+      "display_name_pattern": "Antigravity\\ Tools(?: \\d.*)?",
+      "notes": "Pinned to the locally observed version. UAC may require confirmation.",
+      "repository": "lbjlaq/Antigravity-Manager",
+      "observed_version": "5.0.6",
+      "source_evidence": "Registry name, publisher and version matched to upstream release",
+      "architectures": [
+        "x64"
+      ],
+      "installer_args": [
+        "/S"
+      ],
+      "release": {
+        "version": "5.0.6",
+        "tag": "v5.0.6",
+        "asset": "Antigravity.Tools_5.0.6_x64-setup.exe",
+        "url": "https://github.com/lbjlaq/Antigravity-Manager/releases/download/v5.0.6/Antigravity.Tools_5.0.6_x64-setup.exe",
+        "sha256": "98ba579c358c3a08af08381ba906c332c944f935d939c2e05ad1dc3a4ddf027e"
+      }
+    },
+    {
+      "id": "clash-verge",
+      "name": "Clash Verge",
+      "display_name_pattern": "Clash\\ Verge(?: \\d.*)?",
+      "notes": "Pinned to the locally observed version. UAC may require confirmation.",
+      "repository": "clash-verge-rev/clash-verge-rev",
+      "observed_version": "2.5.10",
+      "source_evidence": "Registry name, publisher and version matched to upstream release",
+      "architectures": [
+        "x64"
+      ],
+      "installer_args": [
+        "/S"
+      ],
+      "release": {
+        "version": "2.5.10",
+        "tag": "v2.5.10",
+        "asset": "Clash.Verge_2.5.10_x64-setup.exe",
+        "url": "https://github.com/clash-verge-rev/clash-verge-rev/releases/download/v2.5.10/Clash.Verge_2.5.10_x64-setup.exe",
+        "sha256": "929da9303b643b80ce309ab29f618e37a5562f515d1fa55ebf5b86c822504450"
+      }
+    },
+    {
+      "id": "picview",
+      "name": "PicView.exe",
+      "display_name_pattern": "PicView\\.exe(?: \\d.*)?",
+      "notes": "Pinned to the locally observed version. UAC may require confirmation.",
+      "repository": "Ruben2776/PicView",
+      "observed_version": "4.2.0",
+      "source_evidence": "Registry publisher Ruben2776, homepage picview.org and version match upstream",
+      "architectures": [
+        "x64"
+      ],
+      "installer_args": [
+        "/VERYSILENT",
+        "/SUPPRESSMSGBOXES",
+        "/NORESTART",
+        "/SP-"
+      ],
+      "release": {
+        "version": "4.2.0",
+        "tag": "4.2.0",
+        "asset": "Setup-PicView-v4.2.0-win-x64.exe",
+        "url": "https://github.com/Ruben2776/PicView/releases/download/4.2.0/Setup-PicView-v4.2.0-win-x64.exe",
+        "sha256": "5d71887e67c4fcf295502e7f2d9063411945a44a1ca5b735c2104336549abc64"
+      }
+    },
+    {
+      "id": "lobehub",
+      "name": "LobeHub",
+      "display_name_pattern": "LobeHub(?: \\d.*)?",
+      "notes": "Pinned to the locally observed version. UAC may require confirmation.",
+      "repository": "lobehub/lobehub",
+      "observed_version": "2.3.1",
+      "source_evidence": "Registry homepage lobehub.com and installed resources/app-update.yml; GitHub release and electron-builder.mjs confirm NSIS",
+      "architectures": [
+        "x64"
+      ],
+      "installer_type": "NSIS",
+      "installer_args": [
+        "/S"
+      ],
+      "installer_evidence_url": "https://github.com/lobehub/lobehub/blob/v2.3.1/apps/desktop/electron-builder.mjs",
+      "release": {
+        "version": "2.3.1",
+        "tag": "v2.3.1",
+        "asset": "LobeHub-2.3.1-setup.exe",
+        "url": "https://github.com/lobehub/lobehub/releases/download/v2.3.1/LobeHub-2.3.1-setup.exe",
+        "sha256": "7b15e575f9644ff0fcc391031bcefc127e3d2ec53f6010ff09c1dc6738917482",
+        "sha256_source": "https://github.com/lobehub/lobehub/releases/tag/v2.3.1"
+      }
+    },
+    {
+      "id": "dbx",
+      "name": "DBX",
+      "display_name_pattern": "DBX(?: \\d.*)?",
+      "notes": "Pinned to the locally observed version. UAC may require confirmation.",
+      "repository": "t8y2/dbx",
+      "observed_version": "0.6.74-beta.20261125.1",
+      "source_evidence": "Registry and installed dbx.exe ProductVersion match exact beta asset in v0.6.74 release",
+      "architectures": [
+        "x64"
+      ],
+      "installer_type": "NSIS",
+      "installer_args": [
+        "/S"
+      ],
+      "installer_evidence_url": "https://github.com/t8y2/dbx/blob/v0.6.74/src-tauri/tauri.conf.json",
+      "release": {
+        "version": "0.6.74-beta.20261125.1",
+        "tag": "v0.6.74",
+        "asset": "DBX_0.6.74-beta.20261125.1_x64-setup.exe",
+        "url": "https://github.com/t8y2/dbx/releases/download/v0.6.74/DBX_0.6.74-beta.20261125.1_x64-setup.exe",
+        "sha256": "62adbcda7ce0edc2aceb6cd4d4f7f73b4558fb35dda7dbff6c4763ead0f6e933",
+        "sha256_source": "https://github.com/t8y2/dbx/releases/tag/v0.6.74"
+      }
+    },
+    {
+      "id": "terax",
+      "name": "Terax",
+      "display_name_pattern": "Terax(?: \\d.*)?",
+      "notes": "Pinned to the locally observed version. UAC may require confirmation.",
+      "repository": "crynta/terax-ai",
+      "observed_version": "0.9.0",
+      "source_evidence": "Registry publisher Crynta and ProductVersion match release; upstream config sets currentUser NSIS",
+      "architectures": [
+        "x64"
+      ],
+      "installer_type": "NSIS",
+      "installer_args": [
+        "/S"
+      ],
+      "installer_evidence_url": "https://github.com/crynta/terax-ai/blob/v0.9.0/src-tauri/tauri.conf.json",
+      "release": {
+        "version": "0.9.0",
+        "tag": "v0.9.0",
+        "asset": "Terax_0.9.0_x64-setup.exe",
+        "url": "https://github.com/crynta/terax-ai/releases/download/v0.9.0/Terax_0.9.0_x64-setup.exe",
+        "sha256": "dfe2768169f309d4d9ee566c74550db2d58842e01ac2a8d48f8ccf5b217d57a5",
+        "sha256_source": "https://github.com/crynta/terax-ai/releases/tag/v0.9.0"
+      }
+    },
+    {
+      "id": "magpie",
+      "name": "Magpie",
+      "display_name_pattern": "Magpie(?: \\d.*)?",
+      "notes": "Self-installing GUI: confirm the installation folder in its dialog. Wait up to 300 seconds for registration; no silent install switch is exposed by this version. Version read from installed executable because registry DisplayVersion is empty.",
+      "repository": "yetone/magpie-releases",
+      "observed_version": "0.1.5985",
+      "source_evidence": "Registry publisher yetone and homepage usemagpie.ai link to yetone/magpie and magpie-releases; installed magpie.exe ProductVersion 0.1.5985",
+      "architectures": [
+        "x64"
+      ],
+      "installer_type": "self-install",
+      "installer_args": [],
+      "installer_evidence_url": "https://github.com/yetone/magpie/blob/v0.1.5985/internal/update/install.go",
+      "release": {
+        "version": "0.1.5985",
+        "tag": "v0.1.5985",
+        "asset": "magpie-windows-amd64.exe",
+        "url": "https://github.com/yetone/magpie-releases/releases/download/v0.1.5985/magpie-windows-amd64.exe",
+        "sha256": "81a9d06403f4fb36f40a0ed0c1bcc37ec833a655c5f6898c22528f8693541bc5",
+        "sha256_source": "https://github.com/yetone/magpie-releases/releases/tag/v0.1.5985"
+      },
+      "wait_for_exit": false
+    },
+    {
+      "id": "octop",
+      "name": "Octop",
+      "display_name_pattern": "Octop(?: \\d.*)?",
+      "notes": "Pinned to the locally observed version. UAC may require confirmation.",
+      "repository": "TencentCloud/Octop",
+      "observed_version": "1.0.0",
+      "source_evidence": "Registry display name/version and Windows uninstall.exe /S match upstream desktop release and NSIS packaging script",
+      "architectures": [
+        "x64"
+      ],
+      "installer_type": "NSIS",
+      "installer_args": [
+        "/S"
+      ],
+      "installer_evidence_url": "https://github.com/TencentCloud/Octop/blob/v1.0.0/desktop/package-release.sh",
+      "release": {
+        "version": "1.0.0",
+        "tag": "v1.0.0",
+        "asset": "Octop-desktop-windows-amd64-1.0.0.exe",
+        "url": "https://github.com/TencentCloud/Octop/releases/download/v1.0.0/Octop-desktop-windows-amd64-1.0.0.exe",
+        "sha256": "0885d22e96cffcc79e180ab735628dc53a58d355fd9c8a1ea9fd0bc588593313",
+        "sha256_source": "https://github.com/TencentCloud/Octop/releases/tag/v1.0.0"
+      }
+    },
+    {
+      "id": "coreutils",
+      "name": "Coreutils for Windows",
+      "display_name_pattern": "Coreutils for Windows(?: version)?(?: \\d.*)?",
+      "repository": "microsoft/coreutils",
+      "observed_version": "2026.6.16",
+      "source_evidence": "Registry GitHub URL and version; Microsoft winget manifest confirms x64 Inno installer and SHA-256",
+      "architectures": [
+        "x64"
+      ],
+      "installer_type": "Inno Setup",
+      "installer_args": [
+        "/VERYSILENT",
+        "/SUPPRESSMSGBOXES",
+        "/NORESTART",
+        "/SP-"
+      ],
+      "installer_evidence_url": "https://github.com/microsoft/winget-pkgs/blob/master/manifests/m/Microsoft/Coreutils/2026.6.16/Microsoft.Coreutils.installer.yaml",
+      "notes": "Pinned to the locally observed version. UAC may require confirmation.",
+      "release": {
+        "version": "2026.6.16",
+        "tag": "v2026.6.16",
+        "asset": "coreutils-2026.6.16-x64.exe",
+        "url": "https://github.com/microsoft/coreutils/releases/download/v2026.6.16/coreutils-2026.6.16-x64.exe",
+        "sha256": "f862b1aa433310420ae20f9b1384f3f974a26ba98ae37ac548061116a3ef6c62",
+        "sha256_source": "https://github.com/microsoft/coreutils/releases/tag/v2026.6.16"
+      }
+    },
+    {
+      "id": "redis",
+      "name": "Redis on Windows",
+      "display_name_pattern": "Redis\\ on\\ Windows(?: \\d.*)?",
+      "repository": "microsoftarchive/redis",
+      "observed_version": "3.0.504",
+      "source_evidence": "Registry URL MSOpenTech/redis redirects to microsoftarchive/redis; installed MSI product code matches Microsoft winget manifest",
+      "architectures": [
+        "x64"
+      ],
+      "installer_type": "MSI",
+      "installer_args": [
+        "/qn",
+        "/norestart",
+        "ADD_INSTALLFOLDER_TO_PATH=1"
+      ],
+      "installer_evidence_url": "https://github.com/microsoft/winget-pkgs/blob/master/manifests/r/Redis/Redis/3.0.504/Redis.Redis.installer.yaml",
+      "notes": "Restore the existing legacy 3.0.504 Windows port from the archived upstream; does not migrate database files, passwords or service configuration.",
+      "release": {
+        "version": "3.0.504",
+        "tag": "win-3.0.504",
+        "asset": "Redis-x64-3.0.504.msi",
+        "url": "https://github.com/microsoftarchive/redis/releases/download/win-3.0.504/Redis-x64-3.0.504.msi",
+        "sha256": "1270bacbfafd7fa60af905abbe01d419beb6fbb20aa9350170ce7b93777f98d0",
+        "sha256_source": "https://github.com/microsoft/winget-pkgs/blob/master/manifests/r/Redis/Redis/3.0.504/Redis.Redis.installer.yaml"
+      }
+    },
+    {
+      "id": "sqlcmd",
+      "name": "Sqlcmd Tools",
+      "display_name_pattern": "Sqlcmd\\ Tools(?: \\d.*)?",
+      "repository": "microsoft/go-sqlcmd",
+      "observed_version": "1.10.0",
+      "source_evidence": "Registry GitHub URL, version and installed MSI product code match Microsoft winget manifest",
+      "architectures": [
+        "x64"
+      ],
+      "installer_type": "MSI",
+      "installer_args": [
+        "/qn",
+        "/norestart"
+      ],
+      "installer_evidence_url": "https://github.com/microsoft/winget-pkgs/blob/master/manifests/m/Microsoft/Sqlcmd/1.10.0/Microsoft.Sqlcmd.installer.yaml",
+      "notes": "Pinned to the locally observed version. UAC may require confirmation.",
+      "release": {
+        "version": "1.10.0",
+        "tag": "v1.10.0",
+        "asset": "sqlcmd-amd64.msi",
+        "url": "https://github.com/microsoft/go-sqlcmd/releases/download/v1.10.0/sqlcmd-amd64.msi",
+        "sha256": "50c441f39c7087679bc23a957fd1ae1c67a0b47dfe7b93ef611921f41fd5697c",
+        "sha256_source": "https://github.com/microsoft/go-sqlcmd/releases/tag/v1.10.0"
+      }
+    }
+  ]
+}

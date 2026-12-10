@@ -86,12 +86,8 @@ linux_alias = "linux-core-utils"
 
 [tasks.windows-core-utils]
 condition = { platforms = ["windows"] }
-script = [
-    "# `--features windows` pulls in stdbuf, which needs LIBSTDBUF_DIR",
-    "# (a Unix LD_PRELOAD path) at compile time and won't build on Windows.",
-    "# feat_Tier1 gives the same core utils without stdbuf.",
-    "cargo install coreutils --no-default-features --features feat_Tier1"
-]
+command = "python"
+args = ["install.py", "--init", "--desktop-apps-only", "--app", "coreutils"]
 
 [tasks.mac-core-utils]
 condition = { platforms = ["mac"] }

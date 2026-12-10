@@ -1,0 +1,511 @@
+{
+  "schema_version": 1,
+  "verified_at": "2026-12-10T14:20:42.503673+00:00",
+  "platform": "windows-x64",
+  "scope": "Identity of each catalogue entry against the currently installed application; all checks are read-only, installers are unpacked without execution.",
+  "summary": {
+    "catalogue_entries": 19,
+    "matched": 19,
+    "payload_or_executable_sha256_matches": 10,
+    "metadata_or_source_revision_matches": 9,
+    "source_mismatches": 0,
+    "duplicate_registry_matches": 0
+  },
+  "apps": [
+    {
+      "id": "orca",
+      "name": "Orca",
+      "repository": "stablyai/orca",
+      "release_url": "https://github.com/stablyai/orca/releases/download/v1.4.302/orca-windows-setup.exe",
+      "result": "matched",
+      "unique_registry_match": true,
+      "installed": {
+        "publisher": "stablyai",
+        "registry_version": "1.4.302",
+        "file_version": "1.4.302.0",
+        "file_product": "Orca",
+        "file_company": "stablyai",
+        "homepage": "https://github.com/stablyai/orca",
+        "registry_key": "2b325ec9-0ed1-575f-ad70-e08307aee879",
+        "executable": "%LOCALAPPDATA%\\Programs\\orca\\Orca.exe",
+        "sha256": "e0dc3ede471b876988c55fc6f9440f47bdad456dd6b8f27fdcab0f97d3e60d86"
+      },
+      "evidence": {
+        "method": "installed-github-updater",
+        "metadata_file": "%LOCALAPPDATA%\\Programs\\orca\\resources\\app-update.yml",
+        "provider": "github",
+        "repository": "stablyai/orca"
+      }
+    },
+    {
+      "id": "multica",
+      "name": "Multica 0.14.3",
+      "repository": "multica-ai/multica",
+      "release_url": "https://github.com/multica-ai/multica/releases/download/v0.14.3/multica-desktop-0.14.3-windows-x64.exe",
+      "result": "matched",
+      "unique_registry_match": true,
+      "installed": {
+        "publisher": "Multica",
+        "registry_version": "0.14.3",
+        "file_version": "0.14.3.0",
+        "file_product": "Multica",
+        "file_company": "Multica",
+        "homepage": "https://multica.ai",
+        "registry_key": "d8b75c36-d208-59aa-9acd-26838c159dc3",
+        "executable": "%LOCALAPPDATA%\\Programs\\@multicadesktop\\Multica.exe",
+        "sha256": "1a08a19123da8746f7e4d81a8899a07faec202cdb266f74fdda249df32f3f4b3"
+      },
+      "evidence": {
+        "method": "installed-github-updater",
+        "metadata_file": "%LOCALAPPDATA%\\Programs\\@multicadesktop\\resources\\app-update.yml",
+        "provider": "github",
+        "repository": "multica-ai/multica"
+      }
+    },
+    {
+      "id": "tools3000",
+      "name": "Tools3000",
+      "repository": "yuan278501381/Tools3000",
+      "release_url": "https://github.com/yuan278501381/Tools3000/releases/download/v1.6.42/Tools3000-v1.6.42-Setup.exe",
+      "result": "matched",
+      "unique_registry_match": true,
+      "installed": {
+        "publisher": "Yy1 (yuan278501381)",
+        "registry_version": "1.6.42",
+        "file_version": "1.6.42.0",
+        "file_product": "Tools3000",
+        "file_company": "Yy1 (GitHub yuan278501381)",
+        "homepage": "https://github.com/yuan278501381/Tools3000",
+        "registry_key": "Tools3000_is1",
+        "executable": "%ProgramFiles%\\Tools3000\\Tools3000.exe",
+        "sha256": "0c29158d31b1550c905a3ca1410181d02bef5c491ba4057ed83eb4eb1d6a5fec"
+      },
+      "evidence": {
+        "method": "installed-embedded-repository-and-registry",
+        "embedded_source_url": "https://github.com/yuan278501381/Tools3000",
+        "registry_homepage": "https://github.com/yuan278501381/Tools3000"
+      }
+    },
+    {
+      "id": "argus",
+      "name": "Argus",
+      "repository": "Ray-lea/Argus",
+      "release_url": "https://github.com/Ray-lea/Argus/releases/download/v0.8.0/Argus_0.8.0_x64-setup.exe",
+      "result": "matched",
+      "unique_registry_match": true,
+      "installed": {
+        "publisher": "Argus contributors",
+        "registry_version": "0.8.0",
+        "file_version": "0.8.0",
+        "file_product": "Argus",
+        "file_company": "Argus contributors",
+        "homepage": "https://argustask.com",
+        "registry_key": "Argus",
+        "executable": "%ProgramFiles%\\Argus\\argus.exe",
+        "sha256": "cb58ed8061b9457cd30c8088fac00eba2efef4f2d23942c8344169c26aae993b"
+      },
+      "evidence": {
+        "method": "installer-payload-sha256",
+        "payload": "$PLUGINSDIR\\argus-installer.exe",
+        "sha256": "cb58ed8061b9457cd30c8088fac00eba2efef4f2d23942c8344169c26aae993b",
+        "installed_sha256": "cb58ed8061b9457cd30c8088fac00eba2efef4f2d23942c8344169c26aae993b",
+        "matches": true,
+        "release_installer_sha256": "3ef13de9a3832f3ce8faa6bbb064911196f18e4cdcc783640730914ed4cb6689"
+      }
+    },
+    {
+      "id": "winc",
+      "name": "Winc",
+      "repository": "DEEIX-AI/Winc",
+      "release_url": "https://github.com/DEEIX-AI/Winc/releases/download/v0.2.719/Winc-0.2.719-windows-x64-setup.exe",
+      "result": "matched",
+      "unique_registry_match": true,
+      "installed": {
+        "publisher": "DEEIX",
+        "registry_version": "0.2.719",
+        "file_version": null,
+        "file_product": null,
+        "file_company": null,
+        "homepage": null,
+        "registry_key": "winc",
+        "executable": "%LOCALAPPDATA%\\Programs\\winc\\winc.exe",
+        "sha256": "bc6814b89255fcad2e9e641ea06d987e1b292a59da85fcdf1dec944631ad2088"
+      },
+      "evidence": {
+        "method": "installed-notice-source",
+        "metadata_file": "%LOCALAPPDATA%\\Programs\\winc\\NOTICE",
+        "source_url": "https://github.com/DEEIX-AI/Winc"
+      }
+    },
+    {
+      "id": "ds-bot",
+      "name": "DS Bot 0.2.6",
+      "repository": "Fei2411/DS-Bot",
+      "release_url": "https://github.com/Fei-Craft/DS-Bot/releases/download/v0.2.6/DS-Bot-0.2.6-win-x64.exe",
+      "result": "matched",
+      "unique_registry_match": true,
+      "installed": {
+        "publisher": "Fei2411",
+        "registry_version": "0.2.6",
+        "file_version": "0.2.6.0",
+        "file_product": "DS Bot",
+        "file_company": "Fei2411",
+        "homepage": "https://github.com/Fei2411/DS-Bot",
+        "registry_key": "32c46dfc-ed78-5d41-85a4-a3c7f083f2e0",
+        "executable": "%LOCALAPPDATA%\\Programs\\DS Bot\\DS Bot.exe",
+        "sha256": "19279713f853cf78f31cbffc438eb329ab1f248d60ca008364b80ef988567bbc"
+      },
+      "evidence": {
+        "method": "installed-github-updater",
+        "metadata_file": "%LOCALAPPDATA%\\Programs\\DS Bot\\resources\\app-update.yml",
+        "provider": "github",
+        "repository": "Fei2411/DS-Bot",
+        "release_repository_alias": "Fei-Craft/DS-Bot; upstream repository transfer"
+      }
+    },
+    {
+      "id": "openmausbot",
+      "name": "OpenMausBot 0.1.153",
+      "repository": "milind-soni/OpenMausBot",
+      "release_url": "https://github.com/milind-soni/OpenMausBot/releases/download/v0.1.153/OpenMausBot-0.1.153-setup.exe",
+      "result": "matched",
+      "unique_registry_match": true,
+      "installed": {
+        "publisher": "Milind Soni",
+        "registry_version": "0.1.153",
+        "file_version": "0.1.153.0",
+        "file_product": "OpenMausBot",
+        "file_company": "Milind Soni",
+        "homepage": "https://github.com/milind-soni/OpenMausBot",
+        "registry_key": "900d443d-e5ca-503b-acd1-193a402ade45",
+        "executable": "%LOCALAPPDATA%\\Programs\\openmausbot\\OpenMausBot.exe",
+        "sha256": "dc7596ceebffc187c2f1d73bb0a54856797aea33d20fb9235da70a7aa73ed8f5"
+      },
+      "evidence": {
+        "method": "installed-github-updater",
+        "metadata_file": "%LOCALAPPDATA%\\Programs\\openmausbot\\resources\\app-update.yml",
+        "provider": "github",
+        "repository": "milind-soni/OpenMausBot"
+      }
+    },
+    {
+      "id": "t3code",
+      "name": "T3 Code (Beta) 0.1.14",
+      "repository": "pingdotgg/t3code",
+      "release_url": "https://github.com/pingdotgg/t3code/releases/download/v0.1.14/T3-Code-0.1.14-x64.exe",
+      "result": "matched",
+      "unique_registry_match": true,
+      "installed": {
+        "publisher": "T3 Tools",
+        "registry_version": "0.1.14",
+        "file_version": "0.1.14.0",
+        "file_product": "T3 Code (Beta)",
+        "file_company": "T3 Tools",
+        "homepage": "https://t3.codes",
+        "registry_key": "e9197887-efb3-55e0-985e-d6d3b5dd594a",
+        "executable": "%LOCALAPPDATA%\\Programs\\t3code\\T3 Code (Beta).exe",
+        "sha256": "27de6e634b1a8aac6799b43e02cff822897050b5280ae26644a57fc0a791cd84"
+      },
+      "evidence": {
+        "method": "installed-github-updater",
+        "metadata_file": "%LOCALAPPDATA%\\Programs\\t3code\\resources\\app-update.yml",
+        "provider": "github",
+        "repository": "pingdotgg/t3code"
+      }
+    },
+    {
+      "id": "antigravity-tools",
+      "name": "Antigravity Tools",
+      "repository": "lbjlaq/Antigravity-Manager",
+      "release_url": "https://github.com/lbjlaq/Antigravity-Manager/releases/download/v5.0.6/Antigravity.Tools_5.0.6_x64-setup.exe",
+      "result": "matched",
+      "unique_registry_match": true,
+      "installed": {
+        "publisher": "lbjlaq",
+        "registry_version": "5.0.6",
+        "file_version": "5.0.6",
+        "file_product": "Antigravity Tools",
+        "file_company": "lbjlaq",
+        "homepage": null,
+        "registry_key": "Antigravity Tools",
+        "executable": "%LOCALAPPDATA%\\Antigravity Tools\\antigravity-tools.exe",
+        "sha256": "cc336471a20d4d1931d3abc508f28906de1339230ed357d057cc2f49f5117115"
+      },
+      "evidence": {
+        "method": "installer-payload-sha256",
+        "payload": "antigravity-tools.exe",
+        "sha256": "cc336471a20d4d1931d3abc508f28906de1339230ed357d057cc2f49f5117115",
+        "installed_sha256": "cc336471a20d4d1931d3abc508f28906de1339230ed357d057cc2f49f5117115",
+        "matches": true,
+        "release_installer_sha256": "98ba579c358c3a08af08381ba906c332c944f935d939c2e05ad1dc3a4ddf027e"
+      }
+    },
+    {
+      "id": "clash-verge",
+      "name": "Clash Verge",
+      "repository": "clash-verge-rev/clash-verge-rev",
+      "release_url": "https://github.com/clash-verge-rev/clash-verge-rev/releases/download/v2.5.10/Clash.Verge_2.5.10_x64-setup.exe",
+      "result": "matched",
+      "unique_registry_match": true,
+      "installed": {
+        "publisher": "Clash Verge Rev",
+        "registry_version": "2.5.10",
+        "file_version": "2.5.10",
+        "file_product": "Clash Verge",
+        "file_company": "Clash Verge Rev",
+        "homepage": null,
+        "registry_key": "Clash Verge",
+        "executable": "%ProgramFiles%\\Clash Verge\\clash-verge.exe",
+        "sha256": "33a968393bb03b707192b1bbb68c5aa6da7d5ebfefb574be8d82b2a5c98f4ab5"
+      },
+      "evidence": {
+        "method": "installer-payload-sha256",
+        "payload": "clash-verge.exe",
+        "sha256": "33a968393bb03b707192b1bbb68c5aa6da7d5ebfefb574be8d82b2a5c98f4ab5",
+        "installed_sha256": "33a968393bb03b707192b1bbb68c5aa6da7d5ebfefb574be8d82b2a5c98f4ab5",
+        "matches": true,
+        "release_installer_sha256": "929da9303b643b80ce309ab29f618e37a5562f515d1fa55ebf5b86c822504450"
+      }
+    },
+    {
+      "id": "picview",
+      "name": "PicView.exe",
+      "repository": "Ruben2776/PicView",
+      "release_url": "https://github.com/Ruben2776/PicView/releases/download/4.2.0/Setup-PicView-v4.2.0-win-x64.exe",
+      "result": "matched",
+      "unique_registry_match": true,
+      "installed": {
+        "publisher": "Ruben2776",
+        "registry_version": "4.2.0",
+        "file_version": "4.2.0+5d1754ebf814c41c517f92ef289bf8c6b5545559",
+        "file_product": "PicView",
+        "file_company": "Ruben Hyldgaard Negendahl",
+        "homepage": "https://picview.org/",
+        "registry_key": "{F102E394-0FA6-4AEA-826D-9FE699115BAB}_is1",
+        "executable": "%ProgramFiles%\\PicView\\PicView.exe",
+        "sha256": "bb52d2c826beae341e3c31f6b09f42ff3b7435b10885e52c75845bf6ab4fa0bc"
+      },
+      "evidence": {
+        "method": "installed-build-commit-matches-upstream-tag",
+        "source_tag": "4.2.0",
+        "source_tag_commit": "5d1754ebf814c41c517f92ef289bf8c6b5545559",
+        "lookup": "git ls-remote https://github.com/Ruben2776/PicView.git refs/tags/4.2.0",
+        "registry_publisher": "Ruben2776",
+        "registry_homepage": "https://picview.org/"
+      }
+    },
+    {
+      "id": "lobehub",
+      "name": "LobeHub",
+      "repository": "lobehub/lobehub",
+      "release_url": "https://github.com/lobehub/lobehub/releases/download/v2.3.1/LobeHub-2.3.1-setup.exe",
+      "result": "matched",
+      "unique_registry_match": true,
+      "installed": {
+        "publisher": "LobeHub",
+        "registry_version": "2.3.1",
+        "file_version": "2.3.1.0",
+        "file_product": "LobeHub",
+        "file_company": "LobeHub",
+        "homepage": "https://lobehub.com",
+        "registry_key": "42d05a3d-6aaa-5911-87a9-5bf650cf7199",
+        "executable": "%ProgramFiles%\\LobeHub\\LobeHub.exe",
+        "sha256": "9a769446c282cd8be3e5c8c4a0acb881e378aa319f2da38533559027f4772207"
+      },
+      "evidence": {
+        "method": "installer-payload-sha256",
+        "payload": "resources/app.asar",
+        "sha256": "1aa8f3f77595034eaebdc9a6d3e09ad065045d663f01cc551cb17fd4dff8258e",
+        "installed_sha256": "1aa8f3f77595034eaebdc9a6d3e09ad065045d663f01cc551cb17fd4dff8258e",
+        "matches": true,
+        "release_installer_sha256": "7b15e575f9644ff0fcc391031bcefc127e3d2ec53f6010ff09c1dc6738917482"
+      }
+    },
+    {
+      "id": "dbx",
+      "name": "DBX",
+      "repository": "t8y2/dbx",
+      "release_url": "https://github.com/t8y2/dbx/releases/download/v0.6.74/DBX_0.6.74-beta.20261125.1_x64-setup.exe",
+      "result": "matched",
+      "unique_registry_match": true,
+      "installed": {
+        "publisher": "dbx",
+        "registry_version": "0.6.74-beta.20261125.1",
+        "file_version": "0.6.74-beta.20261125.1",
+        "file_product": "DBX",
+        "file_company": "dbx",
+        "homepage": null,
+        "registry_key": "DBX",
+        "executable": "%LOCALAPPDATA%\\DBX\\dbx.exe",
+        "sha256": "c98dbc0f5f889b1a5ede089405400b99c8ebdd5500c0bbe31d12743bbd1bbb1c"
+      },
+      "evidence": {
+        "method": "installer-payload-sha256",
+        "payload": "dbx.exe",
+        "sha256": "c98dbc0f5f889b1a5ede089405400b99c8ebdd5500c0bbe31d12743bbd1bbb1c",
+        "installed_sha256": "c98dbc0f5f889b1a5ede089405400b99c8ebdd5500c0bbe31d12743bbd1bbb1c",
+        "matches": true,
+        "release_installer_sha256": "62adbcda7ce0edc2aceb6cd4d4f7f73b4558fb35dda7dbff6c4763ead0f6e933"
+      }
+    },
+    {
+      "id": "terax",
+      "name": "Terax",
+      "repository": "crynta/terax-ai",
+      "release_url": "https://github.com/crynta/terax-ai/releases/download/v0.9.0/Terax_0.9.0_x64-setup.exe",
+      "result": "matched",
+      "unique_registry_match": true,
+      "installed": {
+        "publisher": "Crynta",
+        "registry_version": "0.9.0",
+        "file_version": "0.9.0",
+        "file_product": "Terax",
+        "file_company": "Crynta",
+        "homepage": null,
+        "registry_key": "Terax",
+        "executable": "%LOCALAPPDATA%\\Terax\\terax.exe",
+        "sha256": "271dfeb1b8e9c7637f9c4700d4a2e240576407ba27979797e9029f3066eeff76"
+      },
+      "evidence": {
+        "method": "installer-payload-sha256",
+        "payload": "terax.exe",
+        "sha256": "271dfeb1b8e9c7637f9c4700d4a2e240576407ba27979797e9029f3066eeff76",
+        "installed_sha256": "271dfeb1b8e9c7637f9c4700d4a2e240576407ba27979797e9029f3066eeff76",
+        "matches": true,
+        "release_installer_sha256": "dfe2768169f309d4d9ee566c74550db2d58842e01ac2a8d48f8ccf5b217d57a5"
+      }
+    },
+    {
+      "id": "magpie",
+      "name": "Magpie",
+      "repository": "yetone/magpie-releases",
+      "release_url": "https://github.com/yetone/magpie-releases/releases/download/v0.1.5985/magpie-windows-amd64.exe",
+      "result": "matched",
+      "unique_registry_match": true,
+      "installed": {
+        "publisher": "yetone",
+        "registry_version": null,
+        "file_version": "0.1.5985",
+        "file_product": "magpie",
+        "file_company": "magpie",
+        "homepage": "https://usemagpie.ai",
+        "registry_key": "ai.usemagpie.magpie",
+        "executable": "%LOCALAPPDATA%\\Programs\\magpie\\magpie.exe",
+        "sha256": "81a9d06403f4fb36f40a0ed0c1bcc37ec833a655c5f6898c22528f8693541bc5"
+      },
+      "evidence": {
+        "method": "release-executable-sha256",
+        "sha256": "81a9d06403f4fb36f40a0ed0c1bcc37ec833a655c5f6898c22528f8693541bc5",
+        "matches": true,
+        "release_installer_sha256": "81a9d06403f4fb36f40a0ed0c1bcc37ec833a655c5f6898c22528f8693541bc5"
+      }
+    },
+    {
+      "id": "octop",
+      "name": "Octop",
+      "repository": "TencentCloud/Octop",
+      "release_url": "https://github.com/TencentCloud/Octop/releases/download/v1.0.0/Octop-desktop-windows-amd64-1.0.0.exe",
+      "result": "matched",
+      "unique_registry_match": true,
+      "installed": {
+        "publisher": "Octop",
+        "registry_version": "1.0.0",
+        "file_version": "",
+        "file_product": "",
+        "file_company": "",
+        "homepage": null,
+        "registry_key": "OctopOctop",
+        "executable": "%ProgramFiles%\\Octop\\Octop.exe",
+        "sha256": "d4d54bd11125eb3326e977b4d6dd18b75bccbe65c45d20798cd1a2427cfb3455"
+      },
+      "evidence": {
+        "method": "installer-payload-sha256",
+        "payload": "Octop.exe",
+        "sha256": "d4d54bd11125eb3326e977b4d6dd18b75bccbe65c45d20798cd1a2427cfb3455",
+        "installed_sha256": "d4d54bd11125eb3326e977b4d6dd18b75bccbe65c45d20798cd1a2427cfb3455",
+        "matches": true,
+        "release_installer_sha256": "0885d22e96cffcc79e180ab735628dc53a58d355fd9c8a1ea9fd0bc588593313"
+      }
+    },
+    {
+      "id": "coreutils",
+      "name": "Coreutils for Windows version 2026.6.16",
+      "repository": "microsoft/coreutils",
+      "release_url": "https://github.com/microsoft/coreutils/releases/download/v2026.6.16/coreutils-2026.6.16-x64.exe",
+      "result": "matched",
+      "unique_registry_match": true,
+      "installed": {
+        "publisher": "Microsoft Corporation",
+        "registry_version": "2026.6.16",
+        "file_version": "2026.6.16",
+        "file_product": "coreutils",
+        "file_company": "",
+        "homepage": "https://github.com/microsoft/coreutils",
+        "registry_key": "{84814416-E113-451B-B34C-95A3B4A259A1}_is1",
+        "executable": "%ProgramFiles%\\coreutils\\coreutils.exe",
+        "sha256": "c7e39f058b52e67152b93a7da8c8f8cfc48adf81019ddec07b5ab3fb7a1c332a"
+      },
+      "evidence": {
+        "method": "installed-github-registry-and-microsoft-signature",
+        "registry_homepage": "https://github.com/microsoft/coreutils",
+        "signature_status": "Valid",
+        "signer": "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US",
+        "release_sha256_source": "https://github.com/microsoft/winget-pkgs/blob/master/manifests/m/Microsoft/Coreutils/2026.6.16/Microsoft.Coreutils.installer.yaml"
+      }
+    },
+    {
+      "id": "redis",
+      "name": "Redis on Windows",
+      "repository": "microsoftarchive/redis",
+      "release_url": "https://github.com/microsoftarchive/redis/releases/download/win-3.0.504/Redis-x64-3.0.504.msi",
+      "result": "matched",
+      "unique_registry_match": true,
+      "installed": {
+        "publisher": "MSOpenTech",
+        "registry_version": "3.0.504",
+        "file_version": null,
+        "file_product": null,
+        "file_company": null,
+        "homepage": "https://github.com/MSOpenTech/redis",
+        "registry_key": "{6E927557-4447-4348-AE9C-4B2EA64BDA17}",
+        "executable": "%ProgramFiles%\\Redis\\redis-server.exe",
+        "sha256": "22b1ad06917238a5a4d41f54e727edb27bdb241307ae96c9367898b1cca57560"
+      },
+      "evidence": {
+        "method": "installer-payload-sha256",
+        "payload": "file_redis_serverEXE",
+        "sha256": "22b1ad06917238a5a4d41f54e727edb27bdb241307ae96c9367898b1cca57560",
+        "installed_sha256": "22b1ad06917238a5a4d41f54e727edb27bdb241307ae96c9367898b1cca57560",
+        "matches": true,
+        "release_installer_sha256": "1270bacbfafd7fa60af905abbe01d419beb6fbb20aa9350170ce7b93777f98d0"
+      }
+    },
+    {
+      "id": "sqlcmd",
+      "name": "Sqlcmd Tools",
+      "repository": "microsoft/go-sqlcmd",
+      "release_url": "https://github.com/microsoft/go-sqlcmd/releases/download/v1.10.0/sqlcmd-amd64.msi",
+      "result": "matched",
+      "unique_registry_match": true,
+      "installed": {
+        "publisher": "Microsoft Corporation",
+        "registry_version": "1.10.0",
+        "file_version": "1.10.0",
+        "file_product": "Microsoft SQL Server",
+        "file_company": "Microsoft Corporation",
+        "homepage": "https://github.com/microsoft/go-sqlcmd",
+        "registry_key": "{A35E535D-B9AA-4753-89A8-B8D68638ABC7}",
+        "executable": "%ProgramFiles%\\SqlCmd\\sqlcmd.exe",
+        "sha256": "d9dbd1a8bd26213747b246deba1e13663a7e1def530cd961d7582b41a5e27852"
+      },
+      "evidence": {
+        "method": "installer-payload-sha256",
+        "payload": "sqlcmd.exe",
+        "sha256": "d9dbd1a8bd26213747b246deba1e13663a7e1def530cd961d7582b41a5e27852",
+        "installed_sha256": "d9dbd1a8bd26213747b246deba1e13663a7e1def530cd961d7582b41a5e27852",
+        "matches": true,
+        "release_installer_sha256": "50c441f39c7087679bc23a957fd1ae1c67a0b47dfe7b93ef611921f41fd5697c"
+      }
+    }
+  ]
+}

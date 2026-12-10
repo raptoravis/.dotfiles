@@ -1,0 +1,202 @@
+{
+  "schema_version": 1,
+  "scanned_at": "2026-12-10T14:14:11.246672+00:00",
+  "platform": "windows",
+  "registry_entries_scanned": 195,
+  "scope": "Registry GitHub URLs, catalogued candidates, and conventional Electron updater metadata; portable apps and applications without source metadata may be missed.",
+  "apps": [
+    {
+      "name": "Antigravity Tools",
+      "version": "5.0.6",
+      "publisher": "lbjlaq",
+      "homepage": "",
+      "repository": "lbjlaq/Antigravity-Manager",
+      "catalog_id": "antigravity-tools",
+      "restore_status": "ready"
+    },
+    {
+      "name": "Argus",
+      "version": "0.8.0",
+      "publisher": "Argus contributors",
+      "homepage": "https://argustask.com",
+      "repository": "Ray-lea/Argus",
+      "catalog_id": "argus",
+      "restore_status": "ready"
+    },
+    {
+      "name": "Clash Verge",
+      "version": "2.5.10",
+      "publisher": "Clash Verge Rev",
+      "homepage": "",
+      "repository": "clash-verge-rev/clash-verge-rev",
+      "catalog_id": "clash-verge",
+      "restore_status": "ready"
+    },
+    {
+      "name": "Coreutils for Windows version 2026.6.16",
+      "version": "2026.6.16",
+      "publisher": "Microsoft Corporation",
+      "homepage": "https://github.com/microsoft/coreutils",
+      "repository": "microsoft/coreutils",
+      "catalog_id": "coreutils",
+      "restore_status": "ready"
+    },
+    {
+      "name": "DBX",
+      "version": "0.6.74-beta.20261125.1",
+      "publisher": "dbx",
+      "homepage": "",
+      "repository": "t8y2/dbx",
+      "catalog_id": "dbx",
+      "restore_status": "ready"
+    },
+    {
+      "name": "DS Bot 0.2.6",
+      "version": "0.2.6",
+      "publisher": "Fei2411",
+      "homepage": "https://github.com/Fei2411/DS-Bot",
+      "repository": "Fei2411/DS-Bot",
+      "catalog_id": "ds-bot",
+      "restore_status": "ready"
+    },
+    {
+      "name": "LobeHub",
+      "version": "2.3.1",
+      "publisher": "LobeHub",
+      "homepage": "https://lobehub.com",
+      "repository": "lobehub/lobehub",
+      "catalog_id": "lobehub",
+      "restore_status": "ready"
+    },
+    {
+      "name": "Magpie",
+      "version": "",
+      "publisher": "yetone",
+      "homepage": "https://usemagpie.ai",
+      "repository": "yetone/magpie-releases",
+      "catalog_id": "magpie",
+      "restore_status": "ready"
+    },
+    {
+      "name": "Multica 0.14.3",
+      "version": "0.14.3",
+      "publisher": "Multica",
+      "homepage": "https://multica.ai",
+      "repository": "multica-ai/multica",
+      "catalog_id": "multica",
+      "restore_status": "ready"
+    },
+    {
+      "name": "Octop",
+      "version": "1.0.0",
+      "publisher": "Octop",
+      "homepage": "",
+      "repository": "TencentCloud/Octop",
+      "catalog_id": "octop",
+      "restore_status": "ready"
+    },
+    {
+      "name": "OpenMausBot 0.1.153",
+      "version": "0.1.153",
+      "publisher": "Milind Soni",
+      "homepage": "https://github.com/milind-soni/OpenMausBot",
+      "repository": "milind-soni/OpenMausBot",
+      "catalog_id": "openmausbot",
+      "restore_status": "ready"
+    },
+    {
+      "name": "Orca",
+      "version": "1.4.302",
+      "publisher": "stablyai",
+      "homepage": "https://github.com/stablyai/orca",
+      "repository": "stablyai/orca",
+      "catalog_id": "orca",
+      "restore_status": "ready"
+    },
+    {
+      "name": "PicView.exe",
+      "version": "4.2.0",
+      "publisher": "Ruben2776",
+      "homepage": "https://picview.org/",
+      "repository": "Ruben2776/PicView",
+      "catalog_id": "picview",
+      "restore_status": "ready"
+    },
+    {
+      "name": "Redis on Windows",
+      "version": "3.0.504",
+      "publisher": "MSOpenTech",
+      "homepage": "https://github.com/MSOpenTech/redis",
+      "repository": "microsoftarchive/redis",
+      "catalog_id": "redis",
+      "restore_status": "ready"
+    },
+    {
+      "name": "Sqlcmd Tools",
+      "version": "1.10.0",
+      "publisher": "Microsoft Corporation",
+      "homepage": "https://github.com/microsoft/go-sqlcmd",
+      "repository": "microsoft/go-sqlcmd",
+      "catalog_id": "sqlcmd",
+      "restore_status": "ready"
+    },
+    {
+      "name": "T3 Code (Beta) 0.1.14",
+      "version": "0.1.14",
+      "publisher": "T3 Tools",
+      "homepage": "https://t3.codes",
+      "repository": "pingdotgg/t3code",
+      "catalog_id": "t3code",
+      "restore_status": "ready"
+    },
+    {
+      "name": "Terax",
+      "version": "0.9.0",
+      "publisher": "Crynta",
+      "homepage": "",
+      "repository": "crynta/terax-ai",
+      "catalog_id": "terax",
+      "restore_status": "ready"
+    },
+    {
+      "name": "Tools3000",
+      "version": "1.6.42",
+      "publisher": "Yy1 (yuan278501381)",
+      "homepage": "https://github.com/yuan278501381/Tools3000",
+      "repository": "yuan278501381/Tools3000",
+      "catalog_id": "tools3000",
+      "restore_status": "ready"
+    },
+    {
+      "name": "Winc",
+      "version": "0.2.719",
+      "publisher": "DEEIX",
+      "homepage": "",
+      "repository": "DEEIX-AI/Winc",
+      "catalog_id": "winc",
+      "restore_status": "ready"
+    }
+  ],
+  "github_updaters": [
+    {
+      "directory": "@multicadesktop",
+      "repository": "multica-ai/multica"
+    },
+    {
+      "directory": "DS Bot",
+      "repository": "Fei2411/DS-Bot"
+    },
+    {
+      "directory": "openmausbot",
+      "repository": "milind-soni/OpenMausBot"
+    },
+    {
+      "directory": "orca",
+      "repository": "stablyai/orca"
+    },
+    {
+      "directory": "t3code",
+      "repository": "pingdotgg/t3code"
+    }
+  ]
+}

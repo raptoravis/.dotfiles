@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .agents import install_ai_clis_only, uninstall_agents
 from .context import InstallContext, detect_platform
+from .desktop_apps import restore_apps, scan_apps
 from .platform_linux import run_linux_install
 from .platform_mac import run_mac_install
 from .platform_windows import run_windows_install
@@ -18,6 +19,9 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog='install.py',
         description='Unified cross-platform dotfiles & AI coding-agent bootstrap (Windows / macOS / Linux / WSL2).',
+    )
+    parser.add_argument(
+        '--init', action='store_true', help='Initial machine setup: also restore Windows desktop apps after bootstrap.'
     )
     parser.add_argument(
         '--uninstallagents',
@@ -31,6 +35,18 @@ def _build_parser() -> argparse.ArgumentParser:
         action='store_true',
         help='Install/update AI coding CLIs only (entry point used by `cargo make install-ai-clis`).',
     )
+    desktop = parser.add_mutually_exclusive_group()
+    desktop.add_argument('--scan-desktop-apps', action='store_true', help='Windows: record GitHub desktop apps.')
+    desktop.add_argument(
+        '--desktop-apps-only', action='store_true', help='Windows: desktop apps only; installation requires --init.'
+    )
+    parser.add_argument(
+        '--dry-run', action='store_true', help='Preview --desktop-apps-only without downloading/installing.'
+    )
+    parser.add_argument(
+        '--download-only', action='store_true', help='Cache verified desktop installers without running them.'
+    )
+    parser.add_argument('--app', action='append', default=[], help='Select a desktop app ID; may be repeated.')
     parser.add_argument(
         '--dotfiles-dir',
         default='',
@@ -65,6 +81,21 @@ def resolve_dotfiles_dir(arg_value: str, repo_root: Path, env: dict[str, str]) -
     return resolved
 
 
+def _validate_desktop_args(args: argparse.Namespace, parser: argparse.ArgumentParser, *, is_windows: bool) -> None:
+    """Reject ambiguous desktop modes and accidental global dry-run flags."""
+    if (args.dry_run or args.download_only or args.app) and not args.desktop_apps_only:
+        parser.error('--dry-run, --download-only and --app require --desktop-apps-only')
+    if args.desktop_apps_only and not (args.init or args.dry_run or args.download_only):
+        parser.error('Installing desktop apps requires --init; use --dry-run to preview without installing')
+    if args.init and (args.uninstall_agents or args.ai_clis_only or args.scan_desktop_apps):
+        parser.error('--init cannot be combined with agent-only or inventory modes')
+    if (args.scan_desktop_apps or args.desktop_apps_only) and (args.uninstall_agents or args.ai_clis_only):
+        parser.error('Desktop app modes cannot be combined with agent modes')
+    desktop_requested = args.scan_desktop_apps or args.desktop_apps_only or (args.init and is_windows)
+    if desktop_requested and (os.name != 'nt' or not is_windows):
+        parser.error('Desktop app inventory and restore currently require native Windows')
+
+
 def main(argv: list[str] | None = None, *, repo_root: Path | None = None) -> int:
     """Run the unified dotfiles installer CLI."""
     parser = _build_parser()
@@ -72,6 +103,7 @@ def main(argv: list[str] | None = None, *, repo_root: Path | None = None) -> int
     env = dict(os.environ)
 
     plat = detect_platform(override=args.platform, env=env)
+    _validate_desktop_args(args, parser, is_windows=plat.is_windows)
     if plat.is_windows:
         # Drop PSModulePath inherited from a parent PowerShell 7 (pwsh) session so neither
         # direct powershell.exe calls nor indirect wrappers (e.g. scoop.cmd -> powershell.exe)
@@ -100,6 +132,9 @@ def main(argv: list[str] | None = None, *, repo_root: Path | None = None) -> int
         set_hostname=set_hostname,
     )
 
+    if args.scan_desktop_apps or args.desktop_apps_only:
+        return _run_desktop_mode(ctx, args)
+
     if args.uninstall_agents:
         uninstall_agents(ctx)
         return 0
@@ -108,8 +143,23 @@ def main(argv: list[str] | None = None, *, repo_root: Path | None = None) -> int
         install_ai_clis_only(ctx)
         return 0
 
-    if plat.is_windows:
-        return run_windows_install(ctx)
-    if plat.is_mac:
+    return _run_platform_mode(ctx, args)
+
+
+def _run_platform_mode(ctx: InstallContext, args: argparse.Namespace) -> int:
+    """Run the host bootstrap, adding Windows desktop apps only for explicit initialization."""
+    if ctx.platform.is_windows:
+        result = run_windows_install(ctx)
+        if result != 0 or not args.init:
+            return result
+        return restore_apps(ctx, dry_run=False, download_only=False, app_ids=[])
+    if ctx.platform.is_mac:
         return run_mac_install(ctx)
     return run_linux_install(ctx)
+
+
+def _run_desktop_mode(ctx: InstallContext, args: argparse.Namespace) -> int:
+    """Dispatch inventory or restoration without running the platform bootstrap."""
+    if args.scan_desktop_apps:
+        return scan_apps(ctx)
+    return restore_apps(ctx, dry_run=args.dry_run, download_only=args.download_only, app_ids=args.app)

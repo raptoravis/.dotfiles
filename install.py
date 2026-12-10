@@ -3,6 +3,7 @@
 
 Usage:
     python install.py                         # auto-detect OS and run full install
+    python install.py --init                  # initial setup, including Windows desktop apps
     python3 install.py --uninstallagents      # uninstall all AI agent CLIs & configs
     python3 install.py --ai-clis-only         # AI coding CLIs only (cargo make)
     python3 install.py --hostname my-wsl      # optional WSL hostname
