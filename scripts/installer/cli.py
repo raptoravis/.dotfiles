@@ -21,7 +21,9 @@ def _build_parser() -> argparse.ArgumentParser:
         description='Unified cross-platform dotfiles & AI coding-agent bootstrap (Windows / macOS / Linux / WSL2).',
     )
     parser.add_argument(
-        '--init', action='store_true', help='Initial machine setup: also restore Windows desktop apps after bootstrap.'
+        '--init',
+        action='store_true',
+        help='Initial machine setup: also restore catalogued desktop apps after bootstrap (Windows / macOS / Linux).',
     )
     parser.add_argument(
         '--uninstallagents',
@@ -38,7 +40,9 @@ def _build_parser() -> argparse.ArgumentParser:
     desktop = parser.add_mutually_exclusive_group()
     desktop.add_argument('--scan-desktop-apps', action='store_true', help='Windows: record GitHub desktop apps.')
     desktop.add_argument(
-        '--desktop-apps-only', action='store_true', help='Windows: desktop apps only; installation requires --init.'
+        '--desktop-apps-only',
+        action='store_true',
+        help='Desktop apps only (Windows / macOS / Linux); installation requires --init.',
     )
     parser.add_argument(
         '--dry-run', action='store_true', help='Preview --desktop-apps-only without downloading/installing.'
@@ -91,9 +95,10 @@ def _validate_desktop_args(args: argparse.Namespace, parser: argparse.ArgumentPa
         parser.error('--init cannot be combined with agent-only or inventory modes')
     if (args.scan_desktop_apps or args.desktop_apps_only) and (args.uninstall_agents or args.ai_clis_only):
         parser.error('Desktop app modes cannot be combined with agent modes')
-    desktop_requested = args.scan_desktop_apps or args.desktop_apps_only or (args.init and is_windows)
-    if desktop_requested and (os.name != 'nt' or not is_windows):
-        parser.error('Desktop app inventory and restore currently require native Windows')
+    if args.scan_desktop_apps and (os.name != 'nt' or not is_windows):
+        parser.error('Desktop app inventory scan (--scan-desktop-apps) requires native Windows')
+    if (args.desktop_apps_only or args.init) and is_windows and os.name != 'nt':
+        parser.error('Windows desktop app restore requires native Windows')
 
 
 def main(argv: list[str] | None = None, *, repo_root: Path | None = None) -> int:
@@ -147,15 +152,16 @@ def main(argv: list[str] | None = None, *, repo_root: Path | None = None) -> int
 
 
 def _run_platform_mode(ctx: InstallContext, args: argparse.Namespace) -> int:
-    """Run the host bootstrap, adding Windows desktop apps only for explicit initialization."""
+    """Run the host bootstrap, adding desktop apps only for explicit initialization."""
     if ctx.platform.is_windows:
         result = run_windows_install(ctx)
-        if result != 0 or not args.init:
-            return result
-        return restore_apps(ctx, dry_run=False, download_only=False, app_ids=[])
-    if ctx.platform.is_mac:
-        return run_mac_install(ctx)
-    return run_linux_install(ctx)
+    elif ctx.platform.is_mac:
+        result = run_mac_install(ctx)
+    else:
+        result = run_linux_install(ctx)
+    if result != 0 or not args.init:
+        return result
+    return restore_apps(ctx, dry_run=False, download_only=False, app_ids=[])
 
 
 def _run_desktop_mode(ctx: InstallContext, args: argparse.Namespace) -> int:

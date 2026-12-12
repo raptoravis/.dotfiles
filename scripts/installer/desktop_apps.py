@@ -1,21 +1,49 @@
-"""Inventory and restore explicitly catalogued Windows desktop applications."""
+"""Inventory and restore explicitly catalogued desktop applications across Windows, macOS, and Linux."""
 
 from __future__ import annotations
 
 import json
 import os
 import re
+import shutil
 import subprocess
+import tarfile
+import tempfile
 import time
 import urllib.error
 from datetime import UTC, datetime
 from pathlib import Path
 
 from .context import InstallContext
-from .shell import http_download, preferred_powershell, run_cmd, sha256_file
+from .shell import cmd_exists, http_download, preferred_powershell, run_cmd, sha256_file
 
 
 UNINSTALL_KEY = r'Software\Microsoft\Windows\CurrentVersion\Uninstall'
+_MAC_APPLICATIONS_DIR = Path('/Applications')
+
+_SHA256_RE = re.compile(r'^[0-9a-f]{64}$')
+_GITHUB_RELEASE_URL_RE = re.compile(r'^https://github\.com/[\w.-]+/[\w.-]+/releases/download/[^\s?#]+$')
+_GITHUB_REPO_URL_RE = re.compile(r'^https://github\.com/[\w.-]+/[\w.-]+(?:\.git)?$')
+_SCOOP_SPEC_RE = re.compile(r'^(?:[A-Za-z0-9_-]+/)?[A-Za-z0-9._-]+$')
+_WINGET_ID_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._+-]*\.[A-Za-z0-9._+-]+$')
+_BREW_TOKEN_RE = re.compile(r'^(?:[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/)?[A-Za-z0-9@._+-]+$')
+_BREW_TAP_RE = re.compile(r'^[A-Za-z0-9_-]+/[A-Za-z0-9_-]+$')
+_PKG_NAME_RE = re.compile(r'^[a-z0-9][a-z0-9.+_-]*$')
+_BINARY_NAME_RE = re.compile(r'^[A-Za-z0-9._-]+$')
+_MAC_APP_NAME_RE = re.compile(r'^[^/\\]+\.app$')
+_ASSET_PATTERNS: dict[str, re.Pattern[str]] = {
+    'windows': re.compile(r'^[\w.+-]+\.(?:exe|msi)$'),
+    'mac': re.compile(r'^[\w.+-]+\.(?:dmg|zip|tar\.bz2|tar\.gz)$'),
+    'linux': re.compile(r'^[\w.+-]+(?:\.(?:deb|tar\.bz2|tar\.gz))?$'),
+}
+_VALID_ARCHES = frozenset({'x64', 'arm64'})
+# 0 = OK, 3010 = reboot required, 0x8A15002B / 0x8A150061 = already installed / no applicable update
+_WINGET_OK_CODES = frozenset({0, 3010, -1978335189, 2316632107, -1978335135, 2316632161})
+
+
+# ---------------------------------------------------------------------------
+# Catalogue loading, Windows registry inventory & validation
+# ---------------------------------------------------------------------------
 
 
 def installed_apps() -> list[dict[str, str]]:
@@ -52,10 +80,17 @@ def installed_apps() -> list[dict[str, str]]:
     return sorted(records.values(), key=lambda item: item['DisplayName'].casefold())
 
 
+def catalog_path(repo_root: Path) -> Path:
+    """Return the cross-platform catalogue path, falling back to the legacy Windows path."""
+    shared = repo_root / 'common' / 'desktop-apps.json'
+    if shared.is_file():
+        return shared
+    return repo_root / 'windows' / 'desktop-apps.json'
+
+
 def load_catalog(repo_root: Path) -> list[dict]:
     """Read the portable, reviewed restore catalogue."""
-    path = repo_root / 'windows' / 'desktop-apps.json'
-    data = json.loads(path.read_text(encoding='utf-8'))
+    data = json.loads(catalog_path(repo_root).read_text(encoding='utf-8'))
     if data['schema_version'] != 1:
         raise ValueError('Unsupported desktop application catalogue version')
     return data['apps']
@@ -84,7 +119,7 @@ def updater_sources(programs: Path) -> list[dict[str, str]]:
 
 
 def scan_apps(ctx: InstallContext) -> int:
-    """Write a focused inventory, keeping unknown sources separate from install recipes."""
+    """Write a focused Windows inventory, keeping unknown sources separate from install recipes."""
     records = installed_apps()
     catalog = load_catalog(ctx.dotfiles_dir)
     found = []
@@ -100,7 +135,9 @@ def scan_apps(ctx: InstallContext) -> int:
                     'homepage': record['URLInfoAbout'],
                     'repository': recipe.get('repository', repo) if recipe else repo,
                     'catalog_id': recipe['id'] if recipe else None,
-                    'restore_status': 'ready' if recipe and recipe.get('release') else 'needs-recipe',
+                    'restore_status': (
+                        'ready' if recipe and (recipe.get('release') or recipe.get('package_managers')) else 'needs-recipe'
+                    ),
                 }
             )
     report = {
@@ -119,16 +156,275 @@ def scan_apps(ctx: InstallContext) -> int:
     return 0
 
 
-def validate_release(release: dict) -> None:
-    """Require a pinned GitHub installer asset with a SHA-256 digest."""
-    if not re.fullmatch(r'[0-9a-f]{64}', release['sha256']):
+def validate_platform_release(release: dict, os_name: str = 'windows') -> None:
+    """Require a pinned GitHub release asset with a SHA-256 digest for ``os_name``."""
+    if not _SHA256_RE.fullmatch(release['sha256']):
         raise ValueError('Missing or invalid SHA-256')
-    if not re.fullmatch(r'https://github\.com/[\w.-]+/[\w.-]+/releases/download/[^\s?#]+', release['url']):
+    if not _GITHUB_RELEASE_URL_RE.fullmatch(release['url']):
         raise ValueError('Expected a pinned GitHub release download URL')
-    if not re.fullmatch(r'[\w.+-]+\.(?:exe|msi)', release['asset']):
-        raise ValueError('Expected an EXE or MSI installer basename')
+    pattern = _ASSET_PATTERNS.get(os_name)
+    if pattern is None or not pattern.fullmatch(release['asset']):
+        raise ValueError(f'Unexpected {os_name} installer asset name: {release["asset"]!r}')
     if not release['url'].endswith('/' + release['asset']):
         raise ValueError('Installer name does not match download URL')
+
+
+def validate_release(release: dict) -> None:
+    """Require a pinned Windows GitHub installer asset (EXE/MSI) with a SHA-256 digest."""
+    validate_platform_release(release, 'windows')
+
+
+def validate_package_managers(package_managers: dict) -> None:
+    """Validate optional Windows Scoop and winget package identifiers for an application recipe."""
+    if not isinstance(package_managers, dict):
+        raise TypeError('package_managers must be an object')
+    unknown = set(package_managers) - {'scoop', 'scoop_bucket_url', 'winget'}
+    if unknown:
+        raise ValueError(f'Unsupported package manager keys: {", ".join(sorted(unknown))}')
+    scoop_spec = package_managers.get('scoop')
+    if scoop_spec is not None and (not isinstance(scoop_spec, str) or not _SCOOP_SPEC_RE.fullmatch(scoop_spec)):
+        raise ValueError(f'Invalid Scoop package spec: {scoop_spec!r}')
+    bucket_url = package_managers.get('scoop_bucket_url')
+    if bucket_url is not None:
+        if not scoop_spec or '/' not in scoop_spec:
+            raise ValueError('scoop_bucket_url requires a bucket-qualified scoop package spec')
+        if not isinstance(bucket_url, str) or not _GITHUB_REPO_URL_RE.fullmatch(bucket_url):
+            raise ValueError(f'Invalid Scoop bucket URL: {bucket_url!r}')
+    winget_id = package_managers.get('winget')
+    if winget_id is not None and (not isinstance(winget_id, str) or not _WINGET_ID_RE.fullmatch(winget_id)):
+        raise ValueError(f'Invalid winget package ID: {winget_id!r}')
+
+
+def _validate_releases_map(releases: object, os_name: str) -> None:
+    if not isinstance(releases, dict) or not releases:
+        raise TypeError(f'{os_name} releases must be a non-empty arch mapping')
+    unknown = set(releases) - _VALID_ARCHES
+    if unknown:
+        raise ValueError(f'Unsupported {os_name} architectures: {", ".join(sorted(unknown))}')
+    for rel in releases.values():
+        validate_platform_release(rel, os_name)
+
+
+def validate_mac_spec(spec: dict) -> None:
+    """Validate a macOS installation recipe."""
+    if not isinstance(spec, dict):
+        raise TypeError('mac recipe must be an object')
+    allowed = {'app_names', 'binary', 'brew_cask', 'brew_formula', 'brew_tap', 'brew_tap_url', 'releases'}
+    unknown = set(spec) - allowed
+    if unknown:
+        raise ValueError(f'Unsupported mac recipe keys: {", ".join(sorted(unknown))}')
+    if spec.get('brew_cask') and spec.get('brew_formula'):
+        raise ValueError('mac recipe cannot set both brew_cask and brew_formula')
+    for key in ('brew_cask', 'brew_formula'):
+        val = spec.get(key)
+        if val is not None and (not isinstance(val, str) or not _BREW_TOKEN_RE.fullmatch(val)):
+            raise ValueError(f'Invalid {key}: {val!r}')
+    tap = spec.get('brew_tap')
+    if tap is not None and (not isinstance(tap, str) or not _BREW_TAP_RE.fullmatch(tap)):
+        raise ValueError(f'Invalid brew_tap: {tap!r}')
+    tap_url = spec.get('brew_tap_url')
+    if tap_url is not None:
+        if not tap:
+            raise ValueError('brew_tap_url requires brew_tap')
+        if not isinstance(tap_url, str) or not _GITHUB_REPO_URL_RE.fullmatch(tap_url):
+            raise ValueError(f'Invalid brew_tap_url: {tap_url!r}')
+    _validate_mac_targets(spec)
+
+
+def _validate_mac_targets(spec: dict) -> None:
+    app_names = spec.get('app_names')
+    if app_names is not None and (
+        not isinstance(app_names, list)
+        or not all(isinstance(n, str) and _MAC_APP_NAME_RE.fullmatch(n) for n in app_names)
+    ):
+        raise ValueError(f'Invalid mac app_names: {app_names!r}')
+    binary = spec.get('binary')
+    if binary is not None and (not isinstance(binary, str) or not _BINARY_NAME_RE.fullmatch(binary)):
+        raise ValueError(f'Invalid mac binary name: {binary!r}')
+    if 'releases' in spec:
+        _validate_releases_map(spec['releases'], 'mac')
+
+
+def validate_linux_spec(spec: dict) -> None:
+    """Validate a Linux installation recipe."""
+    if not isinstance(spec, dict):
+        raise TypeError('linux recipe must be an object')
+    allowed = {'binary', 'deb_packages', 'apt', 'brew_formula', 'system_provided', 'releases'}
+    unknown = set(spec) - allowed
+    if unknown:
+        raise ValueError(f'Unsupported linux recipe keys: {", ".join(sorted(unknown))}')
+    apt_pkg = spec.get('apt')
+    if apt_pkg is not None and (not isinstance(apt_pkg, str) or not _PKG_NAME_RE.fullmatch(apt_pkg)):
+        raise ValueError(f'Invalid apt package name: {apt_pkg!r}')
+    deb_pkgs = spec.get('deb_packages')
+    if deb_pkgs is not None and (
+        not isinstance(deb_pkgs, list)
+        or not all(isinstance(p, str) and _PKG_NAME_RE.fullmatch(p) for p in deb_pkgs)
+    ):
+        raise ValueError(f'Invalid deb_packages: {deb_pkgs!r}')
+    formula = spec.get('brew_formula')
+    if formula is not None and (not isinstance(formula, str) or not _BREW_TOKEN_RE.fullmatch(formula)):
+        raise ValueError(f'Invalid linux brew_formula: {formula!r}')
+    binary = spec.get('binary')
+    if binary is not None and (not isinstance(binary, str) or not _BINARY_NAME_RE.fullmatch(binary)):
+        raise ValueError(f'Invalid linux binary name: {binary!r}')
+    if 'releases' in spec:
+        _validate_releases_map(spec['releases'], 'linux')
+
+
+# ---------------------------------------------------------------------------
+# Shared download & cache helpers
+# ---------------------------------------------------------------------------
+
+
+def _cache_root(ctx: InstallContext) -> Path:
+    if ctx.platform.is_windows:
+        base = Path(ctx.env.get('LOCALAPPDATA') or os.environ['LOCALAPPDATA'])
+        return base / 'dotfiles' / 'desktop-app-installers'
+    if ctx.platform.is_mac:
+        return ctx.home / 'Library' / 'Caches' / 'dotfiles' / 'desktop-app-installers'
+    xdg_cache = Path(ctx.env['XDG_CACHE_HOME']) if ctx.env.get('XDG_CACHE_HOME') else ctx.home / '.cache'
+    return xdg_cache / 'dotfiles' / 'desktop-app-installers'
+
+
+def _download_verified(ctx: InstallContext, app_id: str, release: dict, cache: Path) -> Path:
+    """Download a pinned GitHub release asset into ``cache`` and verify its SHA-256."""
+    installer = cache / app_id / release['version'] / release['asset']
+    if not installer.is_file() or sha256_file(installer).lower() != release['sha256']:
+        partial = installer.with_name(installer.name + '.partial')
+        http_download(release['url'], partial, env=ctx.env)
+        if sha256_file(partial).lower() != release['sha256']:
+            partial.unlink(missing_ok=True)
+            raise ValueError('Installer SHA-256 mismatch')
+        partial.replace(installer)
+    return installer
+
+
+def _extract_tar_binary(archive: Path, binary_name: str, target_dir: Path) -> Path:
+    """Safely extract one named binary from a tar archive into ``target_dir``."""
+    target_dir.mkdir(parents=True, exist_ok=True)
+    dest = target_dir / binary_name
+    with tarfile.open(archive, mode='r:*') as tf:
+        for member in tf.getmembers():
+            if member.isfile() and Path(member.name).name == binary_name:
+                src = tf.extractfile(member)
+                if src is None:
+                    continue
+                with src, dest.open('wb') as out:
+                    shutil.copyfileobj(src, out)
+                dest.chmod(0o755)
+                return dest
+    raise RuntimeError(f'Binary {binary_name!r} not found inside {archive.name}')
+
+
+# ---------------------------------------------------------------------------
+# Windows: Scoop, winget & pinned EXE/MSI restoration
+# ---------------------------------------------------------------------------
+
+
+def _scoop_bucket_and_name(spec: str) -> tuple[str, str]:
+    """Split a Scoop package spec such as ``extras/orca-ide`` into ``(bucket, name)``."""
+    if '/' in spec:
+        bucket, name = spec.split('/', 1)
+        return bucket, name
+    return '', spec
+
+
+def installed_scoop_apps(ctx: InstallContext) -> set[str]:
+    """Return lowercase names of successfully installed Scoop packages."""
+    roots = [Path(ctx.env['SCOOP']) if ctx.env.get('SCOOP') else ctx.home / 'scoop']
+    if ctx.env.get('SCOOP_GLOBAL'):
+        roots.append(Path(ctx.env['SCOOP_GLOBAL']))
+    elif ctx.env.get('ProgramData'):
+        roots.append(Path(ctx.env['ProgramData']) / 'scoop')
+    names: set[str] = set()
+    for root in roots:
+        apps_dir = root / 'apps'
+        if not apps_dir.is_dir():
+            continue
+        for entry in apps_dir.iterdir():
+            if entry.is_dir() and (entry / 'current').is_dir():
+                names.add(entry.name.lower())
+    return names
+
+
+def _installed_winget_ids(ctx: InstallContext) -> set[str]:
+    """Return lowercased package IDs reported by ``winget list --source winget``."""
+    if not cmd_exists('winget', ctx):
+        return set()
+    res = run_cmd(['winget', 'list', '--source', 'winget', '--accept-source-agreements'], ctx)
+    if not res.ok:
+        return set()
+    tokens: set[str] = set()
+    for line in res.stdout.splitlines():
+        for token in line.split():
+            if '.' in token:
+                tokens.add(token.lower())
+    return tokens
+
+
+def _ensure_scoop_bucket(
+    ctx: InstallContext, bucket: str, ensured_buckets: set[str], *, bucket_url: str | None = None
+) -> bool:
+    """Ensure a non-default Scoop bucket is registered before installing from it."""
+    if not bucket or bucket == 'main' or bucket in ensured_buckets:
+        return True
+    scoop_root = Path(ctx.env['SCOOP']) if ctx.env.get('SCOOP') else ctx.home / 'scoop'
+    if (scoop_root / 'buckets' / bucket).is_dir():
+        ensured_buckets.add(bucket)
+        return True
+    ctx.log(f'Adding Scoop bucket: {bucket}' + (f' ({bucket_url})' if bucket_url else ''))
+    argv = ['scoop', 'bucket', 'add', bucket, bucket_url] if bucket_url else ['scoop', 'bucket', 'add', bucket]
+    res = run_cmd(argv, ctx)
+    if res.ok:
+        ensured_buckets.add(bucket)
+        return True
+    ctx.warn(f'Failed to add Scoop bucket {bucket} (exit {res.returncode})')
+    return False
+
+
+def _install_via_scoop(
+    ctx: InstallContext, app: dict, spec: str, ensured_buckets: set[str], *, bucket_url: str | None = None
+) -> bool:
+    """Install an application via Scoop when available."""
+    if not cmd_exists('scoop', ctx):
+        return False
+    bucket, _ = _scoop_bucket_and_name(spec)
+    if not _ensure_scoop_bucket(ctx, bucket, ensured_buckets, bucket_url=bucket_url):
+        return False
+    ctx.log(f'RESTORE {app["id"]}: scoop install {spec}')
+    res = run_cmd(['scoop', 'install', spec], ctx, capture=False)
+    if res.ok:
+        return True
+    ctx.warn(f'{app["id"]}: scoop install {spec} failed (exit {res.returncode})')
+    return False
+
+
+def _install_via_winget(ctx: InstallContext, app: dict, winget_id: str) -> bool:
+    """Install an application via winget when available."""
+    if not cmd_exists('winget', ctx):
+        return False
+    ctx.log(f'RESTORE {app["id"]}: winget install {winget_id}')
+    res = run_cmd(
+        [
+            'winget',
+            'install',
+            '--id',
+            winget_id,
+            '--exact',
+            '--source',
+            'winget',
+            '--silent',
+            '--accept-package-agreements',
+            '--accept-source-agreements',
+        ],
+        ctx,
+        capture=False,
+    )
+    if res.returncode in _WINGET_OK_CODES:
+        return True
+    ctx.warn(f'{app["id"]}: winget install {winget_id} failed (exit {res.returncode})')
+    return False
 
 
 def _execute_installer(
@@ -164,21 +460,33 @@ def _confirm_registration(app: dict, *, timeout: int = 0) -> None:
         time.sleep(1)
 
 
-def _restore_one(ctx: InstallContext, app: dict, cache: Path, *, dry_run: bool, download_only: bool) -> None:
-    """Validate, cache, and optionally execute one pinned installer."""
+def _format_plan(candidates: list[str]) -> str:
+    if not candidates:
+        raise ValueError('No available package manager or pinned release installer')
+    if len(candidates) == 1:
+        return candidates[0]
+    return f'{candidates[0]} [fallback: {", ".join(candidates[1:])}]'
+
+
+def _plan_windows_install(ctx: InstallContext, app: dict) -> str:
+    pkg_mgrs = app.get('package_managers') or {}
+    release = app.get('release')
+    candidates: list[str] = []
+    if pkg_mgrs.get('scoop') and cmd_exists('scoop', ctx):
+        bucket_note = f' (bucket: {pkg_mgrs["scoop_bucket_url"]})' if pkg_mgrs.get('scoop_bucket_url') else ''
+        candidates.append(f'scoop install {pkg_mgrs["scoop"]}{bucket_note}')
+    if pkg_mgrs.get('winget') and cmd_exists('winget', ctx):
+        candidates.append(f'winget install {pkg_mgrs["winget"]}')
+    if release:
+        candidates.append(f'release {release["version"]} ({release["url"]})')
+    return _format_plan(candidates)
+
+
+def _restore_windows_release(ctx: InstallContext, app: dict, cache: Path, *, download_only: bool) -> None:
     release = app['release']
     validate_release(release)
-    ctx.log(f'{"PLAN" if dry_run else "RESTORE"} {app["id"]} {release["version"]}: {release["url"]}')
-    if dry_run:
-        return
-    installer = cache / app['id'] / release['version'] / release['asset']
-    if not installer.is_file() or sha256_file(installer).lower() != release['sha256']:
-        partial = installer.with_name(installer.name + '.partial')
-        http_download(release['url'], partial, env=ctx.env)
-        if sha256_file(partial).lower() != release['sha256']:
-            partial.unlink(missing_ok=True)
-            raise ValueError('Installer SHA-256 mismatch')
-        partial.replace(installer)
+    ctx.log(f'{"CACHE" if download_only else "RESTORE"} {app["id"]} {release["version"]}: {release["url"]}')
+    installer = _download_verified(ctx, app['id'], release, cache)
     if download_only:
         return
     wait_for_exit = app.get('wait_for_exit', True)
@@ -188,35 +496,519 @@ def _restore_one(ctx: InstallContext, app: dict, cache: Path, *, dry_run: bool, 
     _confirm_registration(app, timeout=0 if wait_for_exit else 300)
 
 
-def restore_apps(ctx: InstallContext, *, dry_run: bool, download_only: bool, app_ids: list[str]) -> int:
-    """Download verified installers and restore missing apps, leaving installed versions alone."""
-    catalog = load_catalog(ctx.dotfiles_dir)
-    unknown = set(app_ids) - {app['id'] for app in catalog}
-    if unknown:
-        ctx.warn(f'Unknown app IDs: {", ".join(sorted(unknown))}')
-        return 1
+def _restore_windows_one(
+    ctx: InstallContext,
+    app: dict,
+    cache: Path,
+    *,
+    dry_run: bool,
+    download_only: bool,
+    ensured_buckets: set[str],
+) -> None:
+    pkg_mgrs = app.get('package_managers')
+    if pkg_mgrs is not None:
+        validate_package_managers(pkg_mgrs)
+    release = app.get('release')
+    if release is not None:
+        validate_release(release)
+
+    if dry_run:
+        ctx.log(f'PLAN {app["id"]}: {_plan_windows_install(ctx, app)}')
+        return
+
+    if download_only:
+        if release is None:
+            ctx.log(f'SKIP {app["id"]}: managed via package manager (no direct installer to cache)')
+            return
+        _restore_windows_release(ctx, app, cache, download_only=True)
+        return
+
+    if pkg_mgrs:
+        scoop_spec = pkg_mgrs.get('scoop')
+        if scoop_spec and _install_via_scoop(
+            ctx, app, scoop_spec, ensured_buckets, bucket_url=pkg_mgrs.get('scoop_bucket_url')
+        ):
+            return
+        winget_id = pkg_mgrs.get('winget')
+        if winget_id and _install_via_winget(ctx, app, winget_id):
+            return
+
+    if release is not None:
+        _restore_windows_release(ctx, app, cache, download_only=False)
+        return
+
+    raise RuntimeError('No available package manager or release installer succeeded')
+
+
+def _windows_installed_source(
+    ctx: InstallContext,
+    app: dict,
+    records: list[dict[str, str]],
+    scoop_installed: set[str],
+    winget_cache: dict[str, set[str]],
+) -> str | None:
+    pkg_mgrs = app.get('package_managers')
+    if pkg_mgrs is not None:
+        validate_package_managers(pkg_mgrs)
+    if any(matches_app(record, app) for record in records):
+        return 'already installed'
+    pkg_mgrs = pkg_mgrs or {}
+    scoop_spec = pkg_mgrs.get('scoop')
+    if scoop_spec and _scoop_bucket_and_name(scoop_spec)[1].lower() in scoop_installed:
+        return 'already installed (scoop)'
+    winget_id = pkg_mgrs.get('winget')
+    if winget_id:
+        if 'ids' not in winget_cache:
+            winget_cache['ids'] = _installed_winget_ids(ctx)
+        if winget_id.lower() in winget_cache['ids']:
+            return 'already installed (winget)'
+    return None
+
+
+def _restore_windows_apps(
+    ctx: InstallContext, selected: list[dict], *, dry_run: bool, download_only: bool, explicit_selection: bool
+) -> int:
     records = installed_apps()
+    scoop_installed = installed_scoop_apps(ctx)
+    winget_cache: dict[str, set[str]] = {}
+    ensured_buckets: set[str] = set()
     failures = 0
-    cache = Path(os.environ['LOCALAPPDATA']) / 'dotfiles' / 'desktop-app-installers'
-    for app in catalog:
-        if app_ids and app['id'] not in app_ids:
-            continue
-        release = app.get('release')
-        if not release:
+    cache = _cache_root(ctx)
+    for app in selected:
+        if not app.get('release') and not app.get('package_managers'):
             ctx.log(f'PENDING {app["id"]}: {app["notes"]}')
-            if app_ids:
-                failures += 1
+            failures += int(explicit_selection)
             continue
         if ctx.platform.arch not in app['architectures']:
             ctx.warn(f'Unsupported architecture for {app["id"]}: {ctx.platform.arch}')
             failures += 1
             continue
-        if not download_only and any(matches_app(record, app) for record in records):
-            ctx.log(f'SKIP {app["id"]}: already installed')
-            continue
         try:
-            _restore_one(ctx, app, cache, dry_run=dry_run, download_only=download_only)
-        except (OSError, ValueError, RuntimeError, urllib.error.URLError) as exc:
+            reason = (
+                None if download_only else _windows_installed_source(ctx, app, records, scoop_installed, winget_cache)
+            )
+            if reason is not None:
+                ctx.log(f'SKIP {app["id"]}: {reason}')
+                continue
+            _restore_windows_one(
+                ctx, app, cache, dry_run=dry_run, download_only=download_only, ensured_buckets=ensured_buckets
+            )
+        except (OSError, TypeError, ValueError, RuntimeError, urllib.error.URLError) as exc:
             ctx.warn(f'{app["id"]}: {exc}')
             failures += 1
     return 1 if failures else 0
+
+
+# ---------------------------------------------------------------------------
+# Shared Homebrew helpers (macOS & Linuxbrew)
+# ---------------------------------------------------------------------------
+
+
+def _brew_installed_sets(ctx: InstallContext, brew_cache: dict[str, set[str]]) -> dict[str, set[str]]:
+    if 'casks' in brew_cache:
+        return brew_cache
+    casks: set[str] = set()
+    formulas: set[str] = set()
+    if cmd_exists('brew', ctx):
+        if ctx.platform.is_mac:
+            res_c = run_cmd(['brew', 'list', '--cask'], ctx)
+            if res_c.ok:
+                casks = {line.strip().lower() for line in res_c.stdout.splitlines() if line.strip()}
+        res_f = run_cmd(['brew', 'list', '--formula'], ctx)
+        if res_f.ok:
+            formulas = {line.strip().lower() for line in res_f.stdout.splitlines() if line.strip()}
+    brew_cache['casks'] = casks
+    brew_cache['formulas'] = formulas
+    return brew_cache
+
+
+def _ensure_brew_tap(ctx: InstallContext, tap: str, tap_url: str | None, ensured_taps: set[str]) -> bool:
+    if not tap or tap in ensured_taps:
+        return True
+    ctx.log(f'Tapping Homebrew repository: {tap}' + (f' ({tap_url})' if tap_url else ''))
+    argv = ['brew', 'tap', tap, tap_url] if tap_url else ['brew', 'tap', tap]
+    res = run_cmd(argv, ctx)
+    if res.ok:
+        ensured_taps.add(tap)
+        return True
+    ctx.warn(f'Failed to tap {tap} (exit {res.returncode})')
+    return False
+
+
+def _install_via_brew(
+    ctx: InstallContext,
+    app_id: str,
+    *,
+    cask: str | None = None,
+    formula: str | None = None,
+    tap: str | None = None,
+    tap_url: str | None = None,
+    ensured_taps: set[str],
+) -> bool:
+    if not cmd_exists('brew', ctx):
+        return False
+    if tap and not _ensure_brew_tap(ctx, tap, tap_url, ensured_taps):
+        return False
+    if cask:
+        ctx.log(f'RESTORE {app_id}: brew install --cask {cask}')
+        res = run_cmd(['brew', 'install', '--cask', '--no-quarantine', cask], ctx, capture=False)
+        if res.ok:
+            return True
+        ctx.warn(f'{app_id}: brew install --cask {cask} failed (exit {res.returncode})')
+        return False
+    if formula:
+        ctx.log(f'RESTORE {app_id}: brew install {formula}')
+        res = run_cmd(['brew', 'install', formula], ctx, capture=False)
+        if res.ok:
+            return True
+        ctx.warn(f'{app_id}: brew install {formula} failed (exit {res.returncode})')
+        return False
+    return False
+
+
+# ---------------------------------------------------------------------------
+# macOS: Homebrew cask/formula & pinned DMG/ZIP/tar fallback
+# ---------------------------------------------------------------------------
+
+
+def _mac_installed_source(ctx: InstallContext, spec: dict, brew_cache: dict[str, set[str]]) -> str | None:
+    for app_name in spec.get('app_names') or ():
+        if (_MAC_APPLICATIONS_DIR / app_name).is_dir() or (ctx.home / 'Applications' / app_name).is_dir():
+            return 'already installed'
+    binary = spec.get('binary')
+    if binary and (cmd_exists(binary, ctx) or (ctx.local_bin / binary).is_file()):
+        return 'already installed'
+    cask = spec.get('brew_cask')
+    if cask and cask.split('/')[-1].lower() in _brew_installed_sets(ctx, brew_cache)['casks']:
+        return 'already installed (brew cask)'
+    formula = spec.get('brew_formula')
+    if formula and formula.split('/')[-1].lower() in _brew_installed_sets(ctx, brew_cache)['formulas']:
+        return 'already installed (brew)'
+    return None
+
+
+def _copy_mac_app_bundle(ctx: InstallContext, source_app: Path) -> None:
+    dest = _MAC_APPLICATIONS_DIR / source_app.name
+    if run_cmd(['ditto', str(source_app), str(dest)], ctx).ok:
+        return
+    res = run_cmd(['sudo', 'ditto', str(source_app), str(dest)], ctx, capture=False)
+    if not res.ok:
+        raise RuntimeError(f'Failed to copy {source_app.name} into {_MAC_APPLICATIONS_DIR}')
+
+
+def _find_app_bundle(root: Path, preferred_names: list[str]) -> Path:
+    for name in preferred_names:
+        direct = root / name
+        if direct.is_dir():
+            return direct
+    matches = sorted(root.glob('*.app'))
+    if not matches:
+        matches = sorted(root.glob('*/*.app'))
+    if not matches:
+        raise RuntimeError(f'No .app bundle found in {root}')
+    return matches[0]
+
+
+def _install_mac_release_asset(ctx: InstallContext, spec: dict, downloaded: Path) -> None:
+    name_low = downloaded.name.lower()
+    if name_low.endswith(('.tar.bz2', '.tar.gz')):
+        binary = spec.get('binary')
+        if not binary:
+            raise RuntimeError(f'macOS archive {downloaded.name} requires a binary name')
+        _extract_tar_binary(downloaded, binary, ctx.local_bin)
+        return
+
+    preferred = list(spec.get('app_names') or ())
+    tmp_dir = Path(tempfile.mkdtemp(prefix='dotfiles-mac-app-'))
+    try:
+        if name_low.endswith('.dmg'):
+            mount = tmp_dir / 'mount'
+            mount.mkdir()
+            attach = run_cmd(['hdiutil', 'attach', str(downloaded), '-nobrowse', '-readonly', '-mountpoint', str(mount)], ctx)
+            if not attach.ok:
+                raise RuntimeError(f'hdiutil attach failed (exit {attach.returncode})')
+            try:
+                _copy_mac_app_bundle(ctx, _find_app_bundle(mount, preferred))
+            finally:
+                run_cmd(['hdiutil', 'detach', str(mount), '-quiet'], ctx)
+            return
+        if name_low.endswith('.zip'):
+            extracted = tmp_dir / 'extracted'
+            extracted.mkdir()
+            if not run_cmd(['ditto', '-x', '-k', str(downloaded), str(extracted)], ctx).ok:
+                raise RuntimeError(f'Failed to extract {downloaded.name}')
+            _copy_mac_app_bundle(ctx, _find_app_bundle(extracted, preferred))
+            return
+        raise RuntimeError(f'Unsupported macOS asset format: {downloaded.name}')
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+def _plan_mac_install(ctx: InstallContext, spec: dict, release: dict | None) -> str:
+    candidates: list[str] = []
+    if cmd_exists('brew', ctx):
+        if spec.get('brew_cask'):
+            tap_note = f' (tap: {spec["brew_tap"]})' if spec.get('brew_tap') else ''
+            candidates.append(f'brew install --cask {spec["brew_cask"]}{tap_note}')
+        elif spec.get('brew_formula'):
+            candidates.append(f'brew install {spec["brew_formula"]}')
+    if release:
+        candidates.append(f'release {release["version"]} ({release["url"]})')
+    return _format_plan(candidates)
+
+
+def _restore_mac_one(
+    ctx: InstallContext,
+    app_id: str,
+    spec: dict,
+    cache: Path,
+    *,
+    dry_run: bool,
+    download_only: bool,
+    ensured_taps: set[str],
+) -> None:
+    releases = spec.get('releases') or {}
+    release = releases.get(ctx.platform.arch)
+    if dry_run:
+        ctx.log(f'PLAN {app_id}: {_plan_mac_install(ctx, spec, release)}')
+        return
+    if download_only:
+        if release is None:
+            ctx.log(f'SKIP {app_id}: managed via Homebrew (no direct installer for mac/{ctx.platform.arch})')
+            return
+        ctx.log(f'CACHE {app_id} {release["version"]}: {release["url"]}')
+        _download_verified(ctx, app_id, release, cache)
+        return
+    if (spec.get('brew_cask') or spec.get('brew_formula')) and _install_via_brew(
+        ctx,
+        app_id,
+        cask=spec.get('brew_cask'),
+        formula=spec.get('brew_formula'),
+        tap=spec.get('brew_tap'),
+        tap_url=spec.get('brew_tap_url'),
+        ensured_taps=ensured_taps,
+    ):
+        return
+    if release is not None:
+        ctx.log(f'RESTORE {app_id} {release["version"]}: {release["url"]}')
+        downloaded = _download_verified(ctx, app_id, release, cache)
+        _install_mac_release_asset(ctx, spec, downloaded)
+        return
+    raise RuntimeError(f'No available macOS package manager or release installer for {ctx.platform.arch}')
+
+
+def _restore_mac_apps(
+    ctx: InstallContext, selected: list[dict], *, dry_run: bool, download_only: bool, explicit_selection: bool
+) -> int:
+    brew_cache: dict[str, set[str]] = {}
+    ensured_taps: set[str] = set()
+    failures = 0
+    cache = _cache_root(ctx)
+    for app in selected:
+        spec = app.get('mac')
+        if not spec:
+            if explicit_selection:
+                ctx.warn(f'{app["id"]}: not available on macOS')
+                failures += 1
+            else:
+                ctx.log(f'SKIP {app["id"]}: not available on macOS')
+            continue
+        try:
+            validate_mac_spec(spec)
+            if not download_only:
+                reason = _mac_installed_source(ctx, spec, brew_cache)
+                if reason is not None:
+                    ctx.log(f'SKIP {app["id"]}: {reason}')
+                    continue
+            _restore_mac_one(
+                ctx, app['id'], spec, cache, dry_run=dry_run, download_only=download_only, ensured_taps=ensured_taps
+            )
+        except (OSError, TypeError, ValueError, RuntimeError, urllib.error.URLError) as exc:
+            ctx.warn(f'{app["id"]}: {exc}')
+            failures += 1
+    return 1 if failures else 0
+
+
+# ---------------------------------------------------------------------------
+# Linux: apt, Linuxbrew & pinned .deb/tar/binary fallback
+# ---------------------------------------------------------------------------
+
+
+def _dpkg_installed(ctx: InstallContext, package: str) -> bool:
+    if not cmd_exists('dpkg-query', ctx):
+        return False
+    res = run_cmd(['dpkg-query', '-W', '-f=${Status}', package], ctx)
+    return res.ok and 'install ok installed' in res.stdout
+
+
+def _linux_installed_source(ctx: InstallContext, spec: dict, brew_cache: dict[str, set[str]]) -> str | None:
+    if spec.get('system_provided'):
+        return 'provided by system'
+    binary = spec.get('binary')
+    if binary and (cmd_exists(binary, ctx) or (ctx.local_bin / binary).is_file()):
+        return 'already installed'
+    for pkg in spec.get('deb_packages') or ():
+        if _dpkg_installed(ctx, pkg):
+            return 'already installed (dpkg)'
+    apt_pkg = spec.get('apt')
+    if apt_pkg and _dpkg_installed(ctx, apt_pkg):
+        return 'already installed (dpkg)'
+    formula = spec.get('brew_formula')
+    if formula and formula.split('/')[-1].lower() in _brew_installed_sets(ctx, brew_cache)['formulas']:
+        return 'already installed (brew)'
+    return None
+
+
+def _install_via_apt(ctx: InstallContext, app_id: str, package: str) -> bool:
+    if not cmd_exists('apt-get', ctx):
+        return False
+    ctx.log(f'RESTORE {app_id}: apt-get install {package}')
+    res = run_cmd(
+        ['sudo', 'apt-get', 'install', '-y', package],
+        ctx,
+        env={'DEBIAN_FRONTEND': 'noninteractive'},
+        capture=False,
+    )
+    if res.ok:
+        return True
+    ctx.warn(f'{app_id}: apt-get install {package} failed (exit {res.returncode})')
+    return False
+
+
+def _install_linux_release_asset(ctx: InstallContext, spec: dict, downloaded: Path) -> None:
+    name_low = downloaded.name.lower()
+    if name_low.endswith('.deb'):
+        if not cmd_exists('apt-get', ctx):
+            raise RuntimeError(f'apt-get is required to install {downloaded.name}')
+        res = run_cmd(
+            ['sudo', 'apt-get', 'install', '-y', str(downloaded)],
+            ctx,
+            env={'DEBIAN_FRONTEND': 'noninteractive'},
+            capture=False,
+        )
+        if not res.ok:
+            raise RuntimeError(f'apt-get install {downloaded.name} failed (exit {res.returncode})')
+        return
+    binary = spec.get('binary')
+    if not binary:
+        raise RuntimeError(f'Linux asset {downloaded.name} requires a binary name')
+    if name_low.endswith(('.tar.bz2', '.tar.gz')):
+        _extract_tar_binary(downloaded, binary, ctx.local_bin)
+        return
+    ctx.local_bin.mkdir(parents=True, exist_ok=True)
+    dest = ctx.local_bin / binary
+    shutil.copy2(downloaded, dest)
+    dest.chmod(0o755)
+
+
+def _plan_linux_install(ctx: InstallContext, spec: dict, release: dict | None) -> str:
+    candidates: list[str] = []
+    if spec.get('apt') and cmd_exists('apt-get', ctx):
+        candidates.append(f'apt-get install {spec["apt"]}')
+    if spec.get('brew_formula') and cmd_exists('brew', ctx):
+        candidates.append(f'brew install {spec["brew_formula"]}')
+    if release:
+        candidates.append(f'release {release["version"]} ({release["url"]})')
+    return _format_plan(candidates)
+
+
+def _restore_linux_one(
+    ctx: InstallContext,
+    app_id: str,
+    spec: dict,
+    cache: Path,
+    *,
+    dry_run: bool,
+    download_only: bool,
+    ensured_taps: set[str],
+) -> None:
+    releases = spec.get('releases') or {}
+    release = releases.get(ctx.platform.arch)
+    if dry_run:
+        ctx.log(f'PLAN {app_id}: {_plan_linux_install(ctx, spec, release)}')
+        return
+    if download_only:
+        if release is None:
+            ctx.log(f'SKIP {app_id}: managed via system/package manager (no direct installer for linux/{ctx.platform.arch})')
+            return
+        ctx.log(f'CACHE {app_id} {release["version"]}: {release["url"]}')
+        _download_verified(ctx, app_id, release, cache)
+        return
+    if spec.get('apt') and _install_via_apt(ctx, app_id, spec['apt']):
+        return
+    if spec.get('brew_formula') and _install_via_brew(
+        ctx, app_id, formula=spec['brew_formula'], ensured_taps=ensured_taps
+    ):
+        return
+    if release is not None:
+        ctx.log(f'RESTORE {app_id} {release["version"]}: {release["url"]}')
+        downloaded = _download_verified(ctx, app_id, release, cache)
+        _install_linux_release_asset(ctx, spec, downloaded)
+        return
+    raise RuntimeError(f'No available Linux package manager or release installer for {ctx.platform.arch}')
+
+
+def _has_linux_target(ctx: InstallContext, spec: dict) -> bool:
+    if spec.get('system_provided') or spec.get('apt') or spec.get('brew_formula'):
+        return True
+    return ctx.platform.arch in (spec.get('releases') or {})
+
+
+def _restore_linux_apps(
+    ctx: InstallContext, selected: list[dict], *, dry_run: bool, download_only: bool, explicit_selection: bool
+) -> int:
+    brew_cache: dict[str, set[str]] = {}
+    ensured_taps: set[str] = set()
+    failures = 0
+    cache = _cache_root(ctx)
+    for app in selected:
+        spec = app.get('linux')
+        if not spec or not _has_linux_target(ctx, spec):
+            msg = f'not available on linux/{ctx.platform.arch}' if spec else 'not available on linux'
+            if explicit_selection:
+                ctx.warn(f'{app["id"]}: {msg}')
+                failures += 1
+            else:
+                ctx.log(f'SKIP {app["id"]}: {msg}')
+            continue
+        try:
+            validate_linux_spec(spec)
+            if not download_only:
+                reason = _linux_installed_source(ctx, spec, brew_cache)
+                if reason is not None:
+                    ctx.log(f'SKIP {app["id"]}: {reason}')
+                    continue
+            _restore_linux_one(
+                ctx, app['id'], spec, cache, dry_run=dry_run, download_only=download_only, ensured_taps=ensured_taps
+            )
+        except (OSError, TypeError, ValueError, RuntimeError, urllib.error.URLError) as exc:
+            ctx.warn(f'{app["id"]}: {exc}')
+            failures += 1
+    return 1 if failures else 0
+
+
+# ---------------------------------------------------------------------------
+# Cross-platform entry point
+# ---------------------------------------------------------------------------
+
+
+def restore_apps(ctx: InstallContext, *, dry_run: bool, download_only: bool, app_ids: list[str]) -> int:
+    """Restore missing desktop apps for the current platform, preferring native package managers."""
+    catalog = load_catalog(ctx.dotfiles_dir)
+    unknown = set(app_ids) - {app['id'] for app in catalog}
+    if unknown:
+        ctx.warn(f'Unknown app IDs: {", ".join(sorted(unknown))}')
+        return 1
+    selected = [app for app in catalog if not app_ids or app['id'] in app_ids]
+    explicit = bool(app_ids)
+    if ctx.platform.is_windows:
+        return _restore_windows_apps(
+            ctx, selected, dry_run=dry_run, download_only=download_only, explicit_selection=explicit
+        )
+    if ctx.platform.is_mac:
+        return _restore_mac_apps(
+            ctx, selected, dry_run=dry_run, download_only=download_only, explicit_selection=explicit
+        )
+    return _restore_linux_apps(
+        ctx, selected, dry_run=dry_run, download_only=download_only, explicit_selection=explicit
+    )

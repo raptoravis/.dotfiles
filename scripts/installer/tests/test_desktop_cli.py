@@ -95,3 +95,50 @@ def test_desktop_failure_is_returned_from_init(
     monkeypatch.setattr(cli, 'restore_apps', lambda ctx, **kwargs: 1)
     assert cli.main(['--init'], repo_root=root) == 1
     assert calls == ['bootstrap']
+
+
+@pytest.mark.parametrize('os_name', ['mac', 'linux'])
+@pytest.mark.parametrize(
+    ('argv', 'expected'),
+    [
+        ([], ['bootstrap']),
+        (['--init'], ['bootstrap', 'desktop']),
+        (['--init', '--desktop-apps-only'], ['desktop']),
+        (['--desktop-apps-only', '--dry-run'], ['preview']),
+        (['--desktop-apps-only', '--download-only'], ['download']),
+    ],
+)
+def test_mac_and_linux_support_init_desktop_restore(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, os_name: str, argv: list[str], expected: list[str]
+) -> None:
+    """Allow --init and --desktop-apps-only on macOS and Linux while gating --scan-desktop-apps."""
+    (tmp_path / '.dotter').mkdir()
+    (tmp_path / '.dotter' / 'global.toml').write_text('[common.files]\n', encoding='utf-8')
+    calls: list[str] = []
+    monkeypatch.setattr(cli, 'os', SimpleNamespace(name='posix', environ={}))
+    monkeypatch.setattr(cli, 'detect_platform', lambda **kwargs: PlatformInfo(os_name=os_name, arch='arm64'))
+    monkeypatch.setattr(cli, 'run_mac_install', lambda ctx: (calls.append('bootstrap'), 0)[1])
+    monkeypatch.setattr(cli, 'run_linux_install', lambda ctx: (calls.append('bootstrap'), 0)[1])
+    monkeypatch.setattr(
+        cli,
+        'restore_apps',
+        lambda ctx, *, dry_run, download_only, app_ids: (
+            calls.append('preview' if dry_run else 'download' if download_only else 'desktop'),
+            0,
+        )[1],
+    )
+    assert cli.main(argv, repo_root=tmp_path) == 0
+    assert calls == expected
+
+
+@pytest.mark.parametrize('os_name', ['mac', 'linux'])
+def test_scan_desktop_apps_remains_windows_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, os_name: str
+) -> None:
+    """Keep Windows registry scanning restricted to native Windows."""
+    (tmp_path / '.dotter').mkdir()
+    (tmp_path / '.dotter' / 'global.toml').write_text('[common.files]\n', encoding='utf-8')
+    monkeypatch.setattr(cli, 'os', SimpleNamespace(name='posix', environ={}))
+    monkeypatch.setattr(cli, 'detect_platform', lambda **kwargs: PlatformInfo(os_name=os_name, arch='x64'))
+    with pytest.raises(SystemExit, match='2'):
+        cli.main(['--scan-desktop-apps'], repo_root=tmp_path)

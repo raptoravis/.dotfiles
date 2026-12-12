@@ -1,35 +1,36 @@
-# Windows GitHub 软件清单与换机恢复
+# 跨平台桌面软件清单与换机恢复（Windows / macOS / Linux）
 
-2026-12-10 扫描本机 195 条注册表安装记录，结合安装目录的 Electron 更新配置、Winc 的 NOTICE
-和 GitHub Releases 核对来源，记录 19 个相关项目，现已全部补齐固定版本的安装配方。
-这是 GitHub 桌面软件的补充清单；Scoop、winget、AI CLI 等仍由现有安装流程管理。
+2026-12-10 扫描本机 195 条 Windows 注册表安装记录，结合安装目录的 Electron 更新配置、Winc 的 NOTICE
+和 GitHub Releases 核对来源，整理并扩充至 20 个桌面/工具项目，统一存放于 `../common/desktop-apps.json`，
+现已支持 **Windows**、**macOS** 和 **Linux** 换机恢复。
+这是补充清单；基础工具链、AI CLI 等仍由各平台默认安装流程管理。
 
 ## 使用
 
-在仓库根目录运行，要求原生 Windows、Python 3.13+、x64 和可访问 GitHub 的网络：
+在仓库根目录运行，要求 Python 3.13+ 和可访问 GitHub 的网络（`--scan-desktop-apps` 仅限原生 Windows）：
 
 ```powershell
-# 更新本机统计；只读取安装记录和更新来源配置，不启动软件
+# 仅 Windows：更新本机统计；只读取安装记录和更新来源配置，不启动软件
 python install.py --scan-desktop-apps
 
-# 预览：不会下载或安装
-python install.py --desktop-apps-only --dry-run
+# 预览（Windows / macOS / Linux）：不会下载或安装
+python3 install.py --desktop-apps-only --dry-run
 
-# 换机恢复：安装清单中缺失的软件，已安装的软件直接跳过
-python install.py --init
+# 换机恢复（Windows / macOS / Linux）：先跑平台 bootstrap，再安装清单中缺失的软件
+python3 install.py --init
 
 # 只安装桌面软件，不运行其他初始化步骤；同样必须显式传 --init
-python install.py --init --desktop-apps-only
+python3 install.py --init --desktop-apps-only
 
 # 只恢复指定项目；--app 可以重复
-python install.py --init --desktop-apps-only --app orca --app multica
+python3 install.py --init --desktop-apps-only --app orca --app rustyfiles
 
-# 预先下载所有已核实的软件安装包，不运行安装程序
-python install.py --desktop-apps-only --download-only
+# 预先下载当前平台已核实的兜底安装包，不运行安装程序
+python3 install.py --desktop-apps-only --download-only
 ```
 
-只有显式传入 `--init` 才会安装此清单中的软件。Windows 下 `python install.py --init`
-先运行常规 bootstrap，成功后再安装清单中缺失的软件。普通 `python install.py` 不会触发此清单。
+只有显式传入 `--init` 才会安装此清单中的软件。Windows / macOS / Linux 下 `install.py --init`
+均先运行各自平台的常规 bootstrap，成功后再安装清单中缺失且支持当前平台与架构的软件。普通 `install.py` 不会触发此清单。
 单独运行 `--desktop-apps-only` 也不能绕过此限制：缺少 `--init` 时返回参数错误。
 `--dry-run` 和 `--download-only` 不执行安装，可以不带 `--init` 使用。
 Microsoft Coreutils 已从普通 winget 列表移至本清单；原来的 cargo coreutils 备用安装也已移除，
@@ -40,29 +41,37 @@ Microsoft Coreutils 已从普通 winget 列表移至本清单；原来的 cargo 
 
 ## 已准备的安装配方
 
-版本固定为本机扫描时使用的版本，便于恢复既有环境；不会自动追踪 latest，也不会降级或更新已安装的软件。
+各平台优先使用原生包管理器，未收录、不可用或安装失败时回退到经 SHA-256 校验的固定 GitHub Release：
+- **Windows**：Scoop → winget → 固定 EXE/MSI
+- **macOS**：Homebrew cask/formula（含官方 tap）→ 固定 `.dmg`/`.zip`/`.tar.bz2`
+- **Linux**：`apt` / Linuxbrew / 系统自带 → 固定 `.deb`（`sudo apt-get install -y`）/ `.tar.bz2` / 二进制
 
-| ID | 本机版本 | GitHub 来源 |
-| --- | --- | --- |
-| `orca` | 1.4.302 | [stablyai/orca](https://github.com/stablyai/orca) |
-| `multica` | 0.14.3 | [multica-ai/multica](https://github.com/multica-ai/multica) |
-| `tools3000` | 1.6.42 | [yuan278501381/Tools3000](https://github.com/yuan278501381/Tools3000) |
-| `argus` | 0.8.0 | [Ray-lea/Argus](https://github.com/Ray-lea/Argus) |
-| `winc` | 0.2.719 | [DEEIX-AI/Winc](https://github.com/DEEIX-AI/Winc) |
-| `ds-bot` | 0.2.6 | [Fei2411/DS-Bot](https://github.com/Fei2411/DS-Bot) |
-| `openmausbot` | 0.1.153 | [milind-soni/OpenMausBot](https://github.com/milind-soni/OpenMausBot) |
-| `t3code` | 0.1.14 | [pingdotgg/t3code](https://github.com/pingdotgg/t3code) |
-| `antigravity-tools` | 5.0.6 | [lbjlaq/Antigravity-Manager](https://github.com/lbjlaq/Antigravity-Manager) |
-| `clash-verge` | 2.5.10 | [clash-verge-rev/clash-verge-rev](https://github.com/clash-verge-rev/clash-verge-rev) |
-| `picview` | 4.2.0 | [Ruben2776/PicView](https://github.com/Ruben2776/PicView) |
-| `lobehub` | 2.3.1 | [lobehub/lobehub](https://github.com/lobehub/lobehub) |
-| `dbx` | 0.6.74-beta.20261125.1 | [t8y2/dbx](https://github.com/t8y2/dbx) |
-| `terax` | 0.9.0 | [crynta/terax-ai](https://github.com/crynta/terax-ai) |
-| `magpie` | 0.1.5985 | [yetone/magpie-releases](https://github.com/yetone/magpie-releases)（源码：[yetone/magpie](https://github.com/yetone/magpie)） |
-| `octop` | 1.0.0 | [TencentCloud/Octop](https://github.com/TencentCloud/Octop) |
-| `coreutils` | 2026.6.16 | [microsoft/coreutils](https://github.com/microsoft/coreutils) |
-| `redis` | 3.0.504 | [microsoftarchive/redis](https://github.com/microsoftarchive/redis) |
-| `sqlcmd` | 1.10.0 | [microsoft/go-sqlcmd](https://github.com/microsoft/go-sqlcmd) |
+已安装的软件直接跳过，不会降级或强行覆写；当前平台/架构不支持的项目在全量恢复时自动跳过。
+
+| ID | Windows | macOS | Linux | GitHub 来源 |
+| --- | --- | --- | --- | --- |
+| `orca` | Scoop `extras/orca-ide` → winget `StablyAI.Orca` | Brew cask `stablyai/orca/orca` → `.dmg` | `.deb` (x64/arm64) | [stablyai/orca](https://github.com/stablyai/orca) |
+| `multica` | Scoop `extras/multica` → winget `Multica.MulticaDesktop` | `.dmg` (arm64/x64) | `.deb` (x64/arm64) | [multica-ai/multica](https://github.com/multica-ai/multica) |
+| `tools3000` | GitHub Release (`1.6.42`) | — | — | [yuan278501381/Tools3000](https://github.com/yuan278501381/Tools3000) |
+| `argus` | winget `Ray-lea.Argus` | — | — | [Ray-lea/Argus](https://github.com/Ray-lea/Argus) |
+| `winc` | Scoop `extras/winc` → winget `DEEIX-AI.Winc` | Brew cask `winc` → `.dmg` | `.deb` (x64/arm64) | [DEEIX-AI/Winc](https://github.com/DEEIX-AI/Winc) |
+| `ds-bot` | winget `Fei2411.DS-Bot` | `.zip` (arm64/x64) | `.deb` (x64) | [Fei2411/DS-Bot](https://github.com/Fei2411/DS-Bot) |
+| `openmausbot` | GitHub Release (`0.1.153`) | `.dmg` (arm64/x64) | `.deb` (x64) | [milind-soni/OpenMausBot](https://github.com/milind-soni/OpenMausBot) |
+| `t3code` | Scoop `extras/t3code` → winget `T3Tools.T3Code` | Brew cask `t3-code` → `.dmg` | `.deb` (x64/arm64) | [pingdotgg/t3code](https://github.com/pingdotgg/t3code) |
+| `antigravity-tools` | winget `lbjlaq.AntigravityTools` | Brew tap+cask `antigravity-tools` → `.dmg` | `.deb` (x64/arm64) | [lbjlaq/Antigravity-Manager](https://github.com/lbjlaq/Antigravity-Manager) |
+| `clash-verge` | Scoop `extras/clash-verge-rev` → winget `ClashVergeRev.ClashVergeRev` | Brew cask `clash-verge-rev` → `.dmg` | `.deb` (x64/arm64) | [clash-verge-rev/clash-verge-rev](https://github.com/clash-verge-rev/clash-verge-rev) |
+| `picview` | Scoop `extras/picview` → winget `Ruben2776.PicView` | Brew cask `picview` → `.dmg` | — | [Ruben2776/PicView](https://github.com/Ruben2776/PicView) |
+| `lobehub` | winget `LobeHub.LobeHub` | Brew cask `lobehub` → `.dmg` | `.deb` (x64) | [lobehub/lobehub](https://github.com/lobehub/lobehub) |
+| `dbx` | Scoop `extras/dbx` → winget `t8y2.DBX` | Brew cask `dbx` → `.dmg` | `.deb` (x64/arm64) | [t8y2/dbx](https://github.com/t8y2/dbx) |
+| `terax` | GitHub Release (`0.9.0`) | Brew cask `terax` → `.dmg` | `.deb` (x64) | [crynta/terax-ai](https://github.com/crynta/terax-ai) |
+| `magpie` | Scoop `extras/magpie-ai` | Brew cask `magpie` → `.dmg` | binary (x64/arm64 → `~/.local/bin/magpie`) | [yetone/magpie-releases](https://github.com/yetone/magpie-releases) |
+| `octop` | winget `Tencent.Octop` | `.dmg` (arm64/x64) | `.deb` (x64/arm64) | [TencentCloud/Octop](https://github.com/TencentCloud/Octop) |
+| `coreutils` | Scoop `main/microsoft-coreutils` → winget `Microsoft.Coreutils` | Brew `uutils-coreutils` | 系统自带 | [microsoft/coreutils](https://github.com/microsoft/coreutils) |
+| `redis` | winget `Redis.Redis` | Brew `redis` | `apt` `redis-server` | [microsoftarchive/redis](https://github.com/microsoftarchive/redis) |
+| `sqlcmd` | Scoop `main/go-sqlcmd` → winget `Microsoft.Sqlcmd` | Brew `sqlcmd` → `.tar.bz2` | Brew `sqlcmd` → `.tar.bz2` | [microsoft/go-sqlcmd](https://github.com/microsoft/go-sqlcmd) |
+| `rustyfiles` | Scoop `rustyfiles/rustyfiles`（官方 bucket） | `.dmg` (arm64/x64) | — | [gelenmedya/rustyfiles](https://github.com/gelenmedya/rustyfiles) |
+
+覆盖统计：Windows 20 项（17 项走 Scoop/winget），macOS 18 项（13 项走 Homebrew），Linux 16 项。`--download-only` 用于预先缓存当前平台已核实的兜底 GitHub 安装包。
 
 每个配方记录安装记录匹配规则、来源证据、架构、release tag、精确下载地址、安装参数和 GitHub
 提供的 SHA-256；旧 Redis release 未提供 digest，使用 Microsoft winget 官方清单中的 SHA-256。
@@ -71,10 +80,10 @@ DS Bot 下载地址已随上游重定向到 `Fei-Craft/DS-Bot`。
 
 ## 文件与维护
 
-- `desktop-apps.inventory.json`：扫描快照，包含实际版本、发布者、官网、GitHub 来源及是否已有恢复配方。
-- `desktop-apps.audit.json`：逐项来源复核证据，记录本机程序版本、发布者、可迁移路径、文件哈希及来源对应依据。
-- `desktop-apps.json`：可跨机器复用的 19 份安装配方。此文件不包含账户或令牌。
-- `../scripts/installer/desktop_apps.py`：注册表扫描、更新来源识别和恢复实现。
+- `desktop-apps.inventory.json`：Windows 扫描快照，包含实际版本、发布者、官网、GitHub 来源及是否已有恢复配方。
+- `desktop-apps.audit.json`：Windows 逐项来源复核证据，记录本机程序版本、发布者、可迁移路径、文件哈希及来源对应依据。
+- `../common/desktop-apps.json`：跨平台（Windows / macOS / Linux）20 份安装配方。此文件不包含账户或令牌。
+- `../scripts/installer/desktop_apps.py`：Windows 注册表扫描与跨平台桌面软件恢复实现。
 
 添加或更新软件时，在 GitHub Releases 确认对应架构的安装包，将精确 URL、版本、文件名和
 `digest` 中的 SHA-256 一起更新到配方，核对安装参数，再运行预览与测试。

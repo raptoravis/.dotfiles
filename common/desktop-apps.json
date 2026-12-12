@@ -1,0 +1,1179 @@
+{
+  "schema_version": 1,
+  "platforms": [
+    "windows",
+    "mac",
+    "linux"
+  ],
+  "apps": [
+    {
+      "id": "orca",
+      "name": "Orca",
+      "display_name_pattern": "Orca(?: \\d.*)?",
+      "repository": "stablyai/orca",
+      "observed_version": "1.4.302",
+      "source_evidence": "registry URLInfoAbout + resources/app-update.yml",
+      "architectures": [
+        "x64"
+      ],
+      "installer_args": [
+        "/S"
+      ],
+      "notes": "Prefers Scoop (extras/orca-ide) or winget (StablyAI.Orca); falls back to pinned GitHub release.",
+      "package_managers": {
+        "scoop": "extras/orca-ide",
+        "winget": "StablyAI.Orca"
+      },
+      "release": {
+        "version": "1.4.302",
+        "tag": "v1.4.302",
+        "asset": "orca-windows-setup.exe",
+        "url": "https://github.com/stablyai/orca/releases/download/v1.4.302/orca-windows-setup.exe",
+        "sha256": "a7cb03e60b10dc398028937c08cd6314fc4f08500e3240a121d60051183d0b4f"
+      },
+      "mac": {
+        "app_names": [
+          "Orca.app"
+        ],
+        "brew_cask": "stablyai/orca/orca",
+        "releases": {
+          "arm64": {
+            "tag": "v1.4.306",
+            "version": "1.4.306",
+            "asset": "orca-macos-arm64.dmg",
+            "url": "https://github.com/stablyai/orca/releases/download/v1.4.306/orca-macos-arm64.dmg",
+            "sha256": "8367f5b215a3c49a09bfccf8e97737365d1a51e0b770bb32ed527e850257957f"
+          },
+          "x64": {
+            "tag": "v1.4.306",
+            "version": "1.4.306",
+            "asset": "orca-macos-x64.dmg",
+            "url": "https://github.com/stablyai/orca/releases/download/v1.4.306/orca-macos-x64.dmg",
+            "sha256": "eb2010420381b56d6d6d28102ef49b6cbb53628809df6d08269d6dcff1fcd1d4"
+          }
+        }
+      },
+      "linux": {
+        "deb_packages": [
+          "orca-ide",
+          "orca"
+        ],
+        "releases": {
+          "x64": {
+            "tag": "v1.4.306",
+            "version": "1.4.306",
+            "asset": "orca-ide_1.4.306_amd64.deb",
+            "url": "https://github.com/stablyai/orca/releases/download/v1.4.306/orca-ide_1.4.306_amd64.deb",
+            "sha256": "6e267aa88e363b9ca9663490590f9457b8d2a41317ae2579f2a6482977eeac28"
+          },
+          "arm64": {
+            "tag": "v1.4.306",
+            "version": "1.4.306",
+            "asset": "orca-ide_1.4.306_arm64.deb",
+            "url": "https://github.com/stablyai/orca/releases/download/v1.4.306/orca-ide_1.4.306_arm64.deb",
+            "sha256": "af4eb8cec862c7729d393f76e2507dfea894c03912652245c4b4fdf870df7be8"
+          }
+        }
+      }
+    },
+    {
+      "id": "multica",
+      "name": "Multica",
+      "display_name_pattern": "Multica(?: \\d.*)?",
+      "repository": "multica-ai/multica",
+      "observed_version": "0.14.3",
+      "source_evidence": "resources/app-update.yml",
+      "architectures": [
+        "x64"
+      ],
+      "installer_args": [
+        "/S"
+      ],
+      "notes": "Prefers Scoop (extras/multica) or winget (Multica.MulticaDesktop); falls back to pinned GitHub release.",
+      "package_managers": {
+        "scoop": "extras/multica",
+        "winget": "Multica.MulticaDesktop"
+      },
+      "release": {
+        "version": "0.14.3",
+        "tag": "v0.14.3",
+        "asset": "multica-desktop-0.14.3-windows-x64.exe",
+        "url": "https://github.com/multica-ai/multica/releases/download/v0.14.3/multica-desktop-0.14.3-windows-x64.exe",
+        "sha256": "b4f044029caf461e9b75024b836ebf88620ec1ddcceded8d20b3681622bdc5ac"
+      },
+      "mac": {
+        "app_names": [
+          "Multica.app"
+        ],
+        "releases": {
+          "arm64": {
+            "tag": "v0.15.0",
+            "version": "0.15.0",
+            "asset": "multica-desktop-0.15.0-mac-arm64.dmg",
+            "url": "https://github.com/multica-ai/multica/releases/download/v0.15.0/multica-desktop-0.15.0-mac-arm64.dmg",
+            "sha256": "bb719793f010493eae290ed013bcfff54d77ca201edfbb9fedf754b478f4df7a"
+          },
+          "x64": {
+            "tag": "v0.15.0",
+            "version": "0.15.0",
+            "asset": "multica-desktop-0.15.0-mac-x64.dmg",
+            "url": "https://github.com/multica-ai/multica/releases/download/v0.15.0/multica-desktop-0.15.0-mac-x64.dmg",
+            "sha256": "0149df99aaccfae6cbd31b4b32c09db9688b568e76fee949afee2b432f5d10e1"
+          }
+        }
+      },
+      "linux": {
+        "deb_packages": [
+          "multica-desktop",
+          "multica"
+        ],
+        "releases": {
+          "x64": {
+            "tag": "v0.15.0",
+            "version": "0.15.0",
+            "asset": "multica-desktop-0.15.0-linux-amd64.deb",
+            "url": "https://github.com/multica-ai/multica/releases/download/v0.15.0/multica-desktop-0.15.0-linux-amd64.deb",
+            "sha256": "56d49a3d89dafc48d0675ed2e5fb570e9df7904f39ff1d4a4b02db432e5c55b5"
+          },
+          "arm64": {
+            "tag": "v0.15.0",
+            "version": "0.15.0",
+            "asset": "multica-desktop-0.15.0-linux-arm64.deb",
+            "url": "https://github.com/multica-ai/multica/releases/download/v0.15.0/multica-desktop-0.15.0-linux-arm64.deb",
+            "sha256": "ebc9441ccca55cb5fff1d4fa897d56c57d0b8fd4cf273beb0a5b303c93213715"
+          }
+        }
+      }
+    },
+    {
+      "id": "tools3000",
+      "name": "Tools3000",
+      "display_name_pattern": "Tools3000(?: \\d.*)?",
+      "repository": "yuan278501381/Tools3000",
+      "observed_version": "1.6.42",
+      "source_evidence": "registry URLInfoAbout",
+      "architectures": [
+        "x64"
+      ],
+      "installer_args": [
+        "/VERYSILENT",
+        "/SUPPRESSMSGBOXES",
+        "/NORESTART",
+        "/SP-"
+      ],
+      "notes": "Pinned to the locally observed version. UAC may require confirmation.",
+      "release": {
+        "version": "1.6.42",
+        "tag": "v1.6.42",
+        "asset": "Tools3000-v1.6.42-Setup.exe",
+        "url": "https://github.com/yuan278501381/Tools3000/releases/download/v1.6.42/Tools3000-v1.6.42-Setup.exe",
+        "sha256": "2326c675606431f1e35661a975b148383f2d448a628d302802137817d0fc5bf7"
+      }
+    },
+    {
+      "id": "argus",
+      "name": "Argus",
+      "display_name_pattern": "Argus(?: \\d.*)?",
+      "repository": "Ray-lea/Argus",
+      "observed_version": "0.8.0",
+      "source_evidence": "registry homepage argustask.com matches repository homepage",
+      "architectures": [
+        "x64"
+      ],
+      "installer_args": [
+        "/S"
+      ],
+      "notes": "Prefers winget (Ray-lea.Argus); falls back to pinned GitHub release.",
+      "package_managers": {
+        "winget": "Ray-lea.Argus"
+      },
+      "release": {
+        "version": "0.8.0",
+        "tag": "v0.8.0",
+        "asset": "Argus_0.8.0_x64-setup.exe",
+        "url": "https://github.com/Ray-lea/Argus/releases/download/v0.8.0/Argus_0.8.0_x64-setup.exe",
+        "sha256": "3ef13de9a3832f3ce8faa6bbb064911196f18e4cdcc783640730914ed4cb6689"
+      }
+    },
+    {
+      "id": "winc",
+      "name": "Winc",
+      "display_name_pattern": "Winc(?: \\d.*)?",
+      "repository": "DEEIX-AI/Winc",
+      "observed_version": "0.2.719",
+      "source_evidence": "installation NOTICE Source URL",
+      "architectures": [
+        "x64"
+      ],
+      "installer_args": [],
+      "notes": "Prefers Scoop (extras/winc) or winget (DEEIX-AI.Winc); falls back to pinned GitHub release (installer UI may require interaction).",
+      "package_managers": {
+        "scoop": "extras/winc",
+        "winget": "DEEIX-AI.Winc"
+      },
+      "release": {
+        "version": "0.2.719",
+        "tag": "v0.2.719",
+        "asset": "Winc-0.2.719-windows-x64-setup.exe",
+        "url": "https://github.com/DEEIX-AI/Winc/releases/download/v0.2.719/Winc-0.2.719-windows-x64-setup.exe",
+        "sha256": "d29d7c1fe78577f06af9944fd90106d592115f3d43248e076296da14ec21b222"
+      },
+      "mac": {
+        "app_names": [
+          "Winc.app"
+        ],
+        "brew_cask": "winc",
+        "releases": {
+          "arm64": {
+            "tag": "v0.2.991",
+            "version": "0.2.991",
+            "asset": "Winc-0.2.991-macos-arm64.dmg",
+            "url": "https://github.com/DEEIX-AI/Winc/releases/download/v0.2.991/Winc-0.2.991-macos-arm64.dmg",
+            "sha256": "f766b967e6c5bb4262a84dd4ed74887eb718e1f67a3bd861513e09d42f7bc403"
+          },
+          "x64": {
+            "tag": "v0.2.991",
+            "version": "0.2.991",
+            "asset": "Winc-0.2.991-macos-x64.dmg",
+            "url": "https://github.com/DEEIX-AI/Winc/releases/download/v0.2.991/Winc-0.2.991-macos-x64.dmg",
+            "sha256": "f2aeafd01650cb323cd7607d303932af5c73bb510144a49bb3b0eb67120e639f"
+          }
+        }
+      },
+      "linux": {
+        "deb_packages": [
+          "winc"
+        ],
+        "releases": {
+          "x64": {
+            "tag": "v0.2.991",
+            "version": "0.2.991",
+            "asset": "Winc-0.2.991-linux-x64.deb",
+            "url": "https://github.com/DEEIX-AI/Winc/releases/download/v0.2.991/Winc-0.2.991-linux-x64.deb",
+            "sha256": "ce1e9de09a6d053489a892fbd2f012b41c05d6cb7b1f6c98411495294969f8a8"
+          },
+          "arm64": {
+            "tag": "v0.2.991",
+            "version": "0.2.991",
+            "asset": "Winc-0.2.991-linux-arm64.deb",
+            "url": "https://github.com/DEEIX-AI/Winc/releases/download/v0.2.991/Winc-0.2.991-linux-arm64.deb",
+            "sha256": "a5a339e709cda47a1fa5cd91b63fdb96b687771a08560bf9ef5845c5e89fc544"
+          }
+        }
+      }
+    },
+    {
+      "id": "ds-bot",
+      "name": "DS Bot",
+      "display_name_pattern": "DS\\ Bot(?: \\d.*)?",
+      "repository": "Fei2411/DS-Bot",
+      "observed_version": "0.2.6",
+      "source_evidence": "registry URLInfoAbout + resources/app-update.yml",
+      "architectures": [
+        "x64"
+      ],
+      "installer_args": [
+        "/S"
+      ],
+      "notes": "Prefers winget (Fei2411.DS-Bot); falls back to pinned GitHub release.",
+      "package_managers": {
+        "winget": "Fei2411.DS-Bot"
+      },
+      "release": {
+        "version": "0.2.6",
+        "tag": "v0.2.6",
+        "asset": "DS-Bot-0.2.6-win-x64.exe",
+        "url": "https://github.com/Fei-Craft/DS-Bot/releases/download/v0.2.6/DS-Bot-0.2.6-win-x64.exe",
+        "sha256": "11ce0cda8c0122430485dc91da7502900cba02f20744d0e75d8d022bf5a957d2"
+      },
+      "mac": {
+        "app_names": [
+          "DS Bot.app"
+        ],
+        "releases": {
+          "arm64": {
+            "tag": "v0.4.11",
+            "version": "0.4.11",
+            "asset": "DS-Bot-0.4.11-mac-arm64.zip",
+            "url": "https://github.com/Fei-Craft/DS-Bot/releases/download/v0.4.11/DS-Bot-0.4.11-mac-arm64.zip",
+            "sha256": "c827d22703d72619bb03683aec56d567ef48d86f32917e4be98b9efac93b9af8"
+          },
+          "x64": {
+            "tag": "v0.4.11",
+            "version": "0.4.11",
+            "asset": "DS-Bot-0.4.11-mac-x64.zip",
+            "url": "https://github.com/Fei-Craft/DS-Bot/releases/download/v0.4.11/DS-Bot-0.4.11-mac-x64.zip",
+            "sha256": "1057c4ebcb4c94ad1bf021b9a9f378d4f55d6edcbb944d65aca94712ef783179"
+          }
+        }
+      },
+      "linux": {
+        "deb_packages": [
+          "ds-bot",
+          "deepseek-bot"
+        ],
+        "releases": {
+          "x64": {
+            "tag": "v0.4.11",
+            "version": "0.4.11",
+            "asset": "DS-Bot-0.4.11-linux-amd64.deb",
+            "url": "https://github.com/Fei-Craft/DS-Bot/releases/download/v0.4.11/DS-Bot-0.4.11-linux-amd64.deb",
+            "sha256": "f931645a3b4346263050f534c8c5a3593a27eec4a7806c3458d006c6bc15932b"
+          }
+        }
+      }
+    },
+    {
+      "id": "openmausbot",
+      "name": "OpenMausBot",
+      "display_name_pattern": "OpenMausBot(?: \\d.*)?",
+      "repository": "milind-soni/OpenMausBot",
+      "observed_version": "0.1.153",
+      "source_evidence": "registry URLInfoAbout + resources/app-update.yml",
+      "architectures": [
+        "x64"
+      ],
+      "installer_args": [
+        "/S"
+      ],
+      "notes": "Pinned to the locally observed version. UAC may require confirmation.",
+      "release": {
+        "version": "0.1.153",
+        "tag": "v0.1.153",
+        "asset": "OpenMausBot-0.1.153-setup.exe",
+        "url": "https://github.com/milind-soni/OpenMausBot/releases/download/v0.1.153/OpenMausBot-0.1.153-setup.exe",
+        "sha256": "e4f150a08bdb237a5734639925c5c3973bebf935ed70d613ec1268fd8710b9ac"
+      },
+      "mac": {
+        "app_names": [
+          "OpenMausBot.app"
+        ],
+        "releases": {
+          "arm64": {
+            "tag": "v0.1.204",
+            "version": "0.1.204",
+            "asset": "OpenMausBot-0.1.204-arm64.dmg",
+            "url": "https://github.com/milind-soni/OpenMausBot/releases/download/v0.1.204/OpenMausBot-0.1.204-arm64.dmg",
+            "sha256": "6632c03cac3ed6a03fb297f477f346365fbcfb772830d2656b7bfe3d9391146d"
+          },
+          "x64": {
+            "tag": "v0.1.204",
+            "version": "0.1.204",
+            "asset": "OpenMausBot-0.1.204-x64.dmg",
+            "url": "https://github.com/milind-soni/OpenMausBot/releases/download/v0.1.204/OpenMausBot-0.1.204-x64.dmg",
+            "sha256": "445601050095fed240f49a7e7cc085c2bbfd21b1f2c9e4526681a93bacbef46e"
+          }
+        }
+      },
+      "linux": {
+        "deb_packages": [
+          "openmausbot"
+        ],
+        "releases": {
+          "x64": {
+            "tag": "v0.1.204",
+            "version": "0.1.204",
+            "asset": "OpenMausBot-0.1.204-amd64.deb",
+            "url": "https://github.com/milind-soni/OpenMausBot/releases/download/v0.1.204/OpenMausBot-0.1.204-amd64.deb",
+            "sha256": "83b3d50d3cd5f00ecbfd5a84df0d976ce8ed2ee40ea98be7349d4f293889db30"
+          }
+        }
+      }
+    },
+    {
+      "id": "t3code",
+      "name": "T3 Code (Beta)",
+      "display_name_pattern": "T3\\ Code(?:\\ \\(Beta\\))?(?: \\d.*)?",
+      "repository": "pingdotgg/t3code",
+      "observed_version": "0.1.14",
+      "source_evidence": "resources/app-update.yml",
+      "architectures": [
+        "x64"
+      ],
+      "installer_args": [
+        "/S"
+      ],
+      "notes": "Prefers Scoop (extras/t3code) or winget (T3Tools.T3Code); falls back to pinned GitHub release.",
+      "package_managers": {
+        "scoop": "extras/t3code",
+        "winget": "T3Tools.T3Code"
+      },
+      "release": {
+        "version": "0.1.14",
+        "tag": "v0.1.14",
+        "asset": "T3-Code-0.1.14-x64.exe",
+        "url": "https://github.com/pingdotgg/t3code/releases/download/v0.1.14/T3-Code-0.1.14-x64.exe",
+        "sha256": "8c1f0d19635dad6d309a54bc22bb7b6fe2fd824c959cefdc03c4ffecbe6dcb53"
+      },
+      "mac": {
+        "app_names": [
+          "T3 Code.app",
+          "T3 Code (Beta).app"
+        ],
+        "brew_cask": "t3-code",
+        "releases": {
+          "arm64": {
+            "tag": "v0.1.15",
+            "version": "0.1.15",
+            "asset": "T3-Code-0.1.15-arm64.dmg",
+            "url": "https://github.com/pingdotgg/t3code/releases/download/v0.1.15/T3-Code-0.1.15-arm64.dmg",
+            "sha256": "0118dfb9db9d5fded222062569e766ffd37374907fba001500fde722c8217d4a"
+          },
+          "x64": {
+            "tag": "v0.1.15",
+            "version": "0.1.15",
+            "asset": "T3-Code-0.1.15-x64.dmg",
+            "url": "https://github.com/pingdotgg/t3code/releases/download/v0.1.15/T3-Code-0.1.15-x64.dmg",
+            "sha256": "b7f8b62ef7ac6d9718a51fcbe763bb362605e69c86289d988f36c3fda23eacb9"
+          }
+        }
+      },
+      "linux": {
+        "deb_packages": [
+          "t3-code",
+          "t3code"
+        ],
+        "releases": {
+          "x64": {
+            "tag": "v0.1.15",
+            "version": "0.1.15",
+            "asset": "T3-Code-0.1.15-amd64.deb",
+            "url": "https://github.com/pingdotgg/t3code/releases/download/v0.1.15/T3-Code-0.1.15-amd64.deb",
+            "sha256": "d6c5b12b98dc79f6a57edf49f414c7d15167102da287bc256a0bf083e016bd85"
+          },
+          "arm64": {
+            "tag": "v0.1.15",
+            "version": "0.1.15",
+            "asset": "T3-Code-0.1.15-arm64.deb",
+            "url": "https://github.com/pingdotgg/t3code/releases/download/v0.1.15/T3-Code-0.1.15-arm64.deb",
+            "sha256": "13f618c30cb722161c55f60bd6f9ca8ed337320969214707fcd1e2b3cf7a697c"
+          }
+        }
+      }
+    },
+    {
+      "id": "antigravity-tools",
+      "name": "Antigravity Tools",
+      "display_name_pattern": "Antigravity\\ Tools(?: \\d.*)?",
+      "notes": "Prefers winget (lbjlaq.AntigravityTools); falls back to pinned GitHub release.",
+      "package_managers": {
+        "winget": "lbjlaq.AntigravityTools"
+      },
+      "repository": "lbjlaq/Antigravity-Manager",
+      "observed_version": "5.0.6",
+      "source_evidence": "Registry name, publisher and version matched to upstream release",
+      "architectures": [
+        "x64"
+      ],
+      "installer_args": [
+        "/S"
+      ],
+      "release": {
+        "version": "5.0.6",
+        "tag": "v5.0.6",
+        "asset": "Antigravity.Tools_5.0.6_x64-setup.exe",
+        "url": "https://github.com/lbjlaq/Antigravity-Manager/releases/download/v5.0.6/Antigravity.Tools_5.0.6_x64-setup.exe",
+        "sha256": "98ba579c358c3a08af08381ba906c332c944f935d939c2e05ad1dc3a4ddf027e"
+      },
+      "mac": {
+        "app_names": [
+          "Antigravity Tools.app"
+        ],
+        "brew_tap": "lbjlaq/antigravity-manager",
+        "brew_tap_url": "https://github.com/lbjlaq/Antigravity-Manager",
+        "brew_cask": "antigravity-tools",
+        "releases": {
+          "arm64": {
+            "tag": "v5.0.6",
+            "version": "5.0.6",
+            "asset": "Antigravity.Tools_5.0.6_aarch64.dmg",
+            "url": "https://github.com/lbjlaq/Antigravity-Manager/releases/download/v5.0.6/Antigravity.Tools_5.0.6_aarch64.dmg",
+            "sha256": "e36ff6f8a3267fe48729c1485da54dd3f04c0c007d6a54ddb157c1dde0403cb4"
+          },
+          "x64": {
+            "tag": "v5.0.6",
+            "version": "5.0.6",
+            "asset": "Antigravity.Tools_5.0.6_x64.dmg",
+            "url": "https://github.com/lbjlaq/Antigravity-Manager/releases/download/v5.0.6/Antigravity.Tools_5.0.6_x64.dmg",
+            "sha256": "96fdc6fb3d75580c3709ff6d2791a57f2f4f02d6b90a96fe3683ef6dd43c2702"
+          }
+        }
+      },
+      "linux": {
+        "deb_packages": [
+          "antigravity-tools"
+        ],
+        "releases": {
+          "x64": {
+            "tag": "v5.0.6",
+            "version": "5.0.6",
+            "asset": "Antigravity.Tools_5.0.6_amd64.deb",
+            "url": "https://github.com/lbjlaq/Antigravity-Manager/releases/download/v5.0.6/Antigravity.Tools_5.0.6_amd64.deb",
+            "sha256": "7425fff0fe702b822266ec58fd4cd1a76501670b5bb0dbd2c4adf844e7bf277a"
+          },
+          "arm64": {
+            "tag": "v5.0.6",
+            "version": "5.0.6",
+            "asset": "Antigravity.Tools_5.0.6_arm64.deb",
+            "url": "https://github.com/lbjlaq/Antigravity-Manager/releases/download/v5.0.6/Antigravity.Tools_5.0.6_arm64.deb",
+            "sha256": "45f946aaa0309b39238a9554afee9b39b48216b5c9ea3cf6df9c74fba419f0c5"
+          }
+        }
+      }
+    },
+    {
+      "id": "clash-verge",
+      "name": "Clash Verge",
+      "display_name_pattern": "Clash\\ Verge(?: \\d.*)?",
+      "notes": "Prefers Scoop (extras/clash-verge-rev) or winget (ClashVergeRev.ClashVergeRev); falls back to pinned GitHub release.",
+      "package_managers": {
+        "scoop": "extras/clash-verge-rev",
+        "winget": "ClashVergeRev.ClashVergeRev"
+      },
+      "repository": "clash-verge-rev/clash-verge-rev",
+      "observed_version": "2.5.10",
+      "source_evidence": "Registry name, publisher and version matched to upstream release",
+      "architectures": [
+        "x64"
+      ],
+      "installer_args": [
+        "/S"
+      ],
+      "release": {
+        "version": "2.5.10",
+        "tag": "v2.5.10",
+        "asset": "Clash.Verge_2.5.10_x64-setup.exe",
+        "url": "https://github.com/clash-verge-rev/clash-verge-rev/releases/download/v2.5.10/Clash.Verge_2.5.10_x64-setup.exe",
+        "sha256": "929da9303b643b80ce309ab29f618e37a5562f515d1fa55ebf5b86c822504450"
+      },
+      "mac": {
+        "app_names": [
+          "Clash Verge.app"
+        ],
+        "brew_cask": "clash-verge-rev",
+        "releases": {
+          "arm64": {
+            "tag": "v2.5.10",
+            "version": "2.5.10",
+            "asset": "Clash.Verge_2.5.10_aarch64.dmg",
+            "url": "https://github.com/clash-verge-rev/clash-verge-rev/releases/download/v2.5.10/Clash.Verge_2.5.10_aarch64.dmg",
+            "sha256": "40d4a7da4543d75f573a5cfcc31543b0b4bf7e02caa122a9ca50654859585839"
+          },
+          "x64": {
+            "tag": "v2.5.10",
+            "version": "2.5.10",
+            "asset": "Clash.Verge_2.5.10_x64.dmg",
+            "url": "https://github.com/clash-verge-rev/clash-verge-rev/releases/download/v2.5.10/Clash.Verge_2.5.10_x64.dmg",
+            "sha256": "b1d6938680f3e411b5961e56591faaa92c95e9676f54ebfdfa98b7eab374023e"
+          }
+        }
+      },
+      "linux": {
+        "deb_packages": [
+          "clash-verge"
+        ],
+        "releases": {
+          "x64": {
+            "tag": "v2.5.10",
+            "version": "2.5.10",
+            "asset": "Clash.Verge_2.5.10_amd64.deb",
+            "url": "https://github.com/clash-verge-rev/clash-verge-rev/releases/download/v2.5.10/Clash.Verge_2.5.10_amd64.deb",
+            "sha256": "add8564811ba4d2305da443288d23a26c5ed19674b676a0bb58b99ec4f7d13cf"
+          },
+          "arm64": {
+            "tag": "v2.5.10",
+            "version": "2.5.10",
+            "asset": "Clash.Verge_2.5.10_arm64.deb",
+            "url": "https://github.com/clash-verge-rev/clash-verge-rev/releases/download/v2.5.10/Clash.Verge_2.5.10_arm64.deb",
+            "sha256": "729c3bdc84207984fd894cc0ff14e6451fc9335060b5c7efbe378a9f4dbdf8fd"
+          }
+        }
+      }
+    },
+    {
+      "id": "picview",
+      "name": "PicView.exe",
+      "display_name_pattern": "PicView(?:\\.exe)?(?: \\d.*)?",
+      "notes": "Prefers Scoop (extras/picview) or winget (Ruben2776.PicView); falls back to pinned GitHub release.",
+      "package_managers": {
+        "scoop": "extras/picview",
+        "winget": "Ruben2776.PicView"
+      },
+      "repository": "Ruben2776/PicView",
+      "observed_version": "4.2.0",
+      "source_evidence": "Registry publisher Ruben2776, homepage picview.org and version match upstream",
+      "architectures": [
+        "x64"
+      ],
+      "installer_args": [
+        "/VERYSILENT",
+        "/SUPPRESSMSGBOXES",
+        "/NORESTART",
+        "/SP-"
+      ],
+      "release": {
+        "version": "4.2.0",
+        "tag": "4.2.0",
+        "asset": "Setup-PicView-v4.2.0-win-x64.exe",
+        "url": "https://github.com/Ruben2776/PicView/releases/download/4.2.0/Setup-PicView-v4.2.0-win-x64.exe",
+        "sha256": "5d71887e67c4fcf295502e7f2d9063411945a44a1ca5b735c2104336549abc64"
+      },
+      "mac": {
+        "app_names": [
+          "PicView.app"
+        ],
+        "brew_cask": "picview",
+        "releases": {
+          "arm64": {
+            "tag": "5.3.0",
+            "version": "5.3.0",
+            "asset": "PicView-5.3.0-macOS-arm64.dmg",
+            "url": "https://github.com/Ruben2776/PicView/releases/download/5.3.0/PicView-5.3.0-macOS-arm64.dmg",
+            "sha256": "ba23c8b222a69622fc70f4e6d8f6c82e1a13fb5f643bb93dfddcfa798eb16e90"
+          },
+          "x64": {
+            "tag": "5.3.0",
+            "version": "5.3.0",
+            "asset": "PicView-5.3.0-macOS-x64.dmg",
+            "url": "https://github.com/Ruben2776/PicView/releases/download/5.3.0/PicView-5.3.0-macOS-x64.dmg",
+            "sha256": "bf787b1a65daff17e67dae60ad4dea147eb048e672734cfdfcb6794011e1b8af"
+          }
+        }
+      }
+    },
+    {
+      "id": "lobehub",
+      "name": "LobeHub",
+      "display_name_pattern": "LobeHub(?: \\d.*)?",
+      "notes": "Prefers winget (LobeHub.LobeHub); falls back to pinned GitHub release.",
+      "package_managers": {
+        "winget": "LobeHub.LobeHub"
+      },
+      "repository": "lobehub/lobehub",
+      "observed_version": "2.3.1",
+      "source_evidence": "Registry homepage lobehub.com and installed resources/app-update.yml; GitHub release and electron-builder.mjs confirm NSIS",
+      "architectures": [
+        "x64"
+      ],
+      "installer_type": "NSIS",
+      "installer_args": [
+        "/S"
+      ],
+      "installer_evidence_url": "https://github.com/lobehub/lobehub/blob/v2.3.1/apps/desktop/electron-builder.mjs",
+      "release": {
+        "version": "2.3.1",
+        "tag": "v2.3.1",
+        "asset": "LobeHub-2.3.1-setup.exe",
+        "url": "https://github.com/lobehub/lobehub/releases/download/v2.3.1/LobeHub-2.3.1-setup.exe",
+        "sha256": "7b15e575f9644ff0fcc391031bcefc127e3d2ec53f6010ff09c1dc6738917482",
+        "sha256_source": "https://github.com/lobehub/lobehub/releases/tag/v2.3.1"
+      },
+      "mac": {
+        "app_names": [
+          "LobeHub.app"
+        ],
+        "brew_cask": "lobehub",
+        "releases": {
+          "arm64": {
+            "tag": "v2.3.9",
+            "version": "2.3.9",
+            "asset": "LobeHub-2.3.9-arm64.dmg",
+            "url": "https://github.com/lobehub/lobehub/releases/download/v2.3.9/LobeHub-2.3.9-arm64.dmg",
+            "sha256": "64186604603253e1082da1ff3ceb22fd2efcf1275afb7cfb3a3680004c328cd3"
+          },
+          "x64": {
+            "tag": "v2.3.9",
+            "version": "2.3.9",
+            "asset": "LobeHub-2.3.9-x64.dmg",
+            "url": "https://github.com/lobehub/lobehub/releases/download/v2.3.9/LobeHub-2.3.9-x64.dmg",
+            "sha256": "956b3815d01431b5dfac7231053813a9780785c414668d4ee94dbc6738dd2d10"
+          }
+        }
+      },
+      "linux": {
+        "deb_packages": [
+          "lobehub-desktop",
+          "lobehub"
+        ],
+        "releases": {
+          "x64": {
+            "tag": "v2.3.9",
+            "version": "2.3.9",
+            "asset": "lobehub-desktop_2.3.9_amd64.deb",
+            "url": "https://github.com/lobehub/lobehub/releases/download/v2.3.9/lobehub-desktop_2.3.9_amd64.deb",
+            "sha256": "db6aae83dd9f22b66ed8e3ca0407210716406dbf1c743282c747c42a9220b3ad"
+          }
+        }
+      }
+    },
+    {
+      "id": "dbx",
+      "name": "DBX",
+      "display_name_pattern": "DBX(?: \\d.*)?",
+      "notes": "Prefers Scoop (extras/dbx) or winget (t8y2.DBX); falls back to pinned GitHub release.",
+      "package_managers": {
+        "scoop": "extras/dbx",
+        "winget": "t8y2.DBX"
+      },
+      "repository": "t8y2/dbx",
+      "observed_version": "0.6.74-beta.20261125.1",
+      "source_evidence": "Registry and installed dbx.exe ProductVersion match exact beta asset in v0.6.74 release",
+      "architectures": [
+        "x64"
+      ],
+      "installer_type": "NSIS",
+      "installer_args": [
+        "/S"
+      ],
+      "installer_evidence_url": "https://github.com/t8y2/dbx/blob/v0.6.74/src-tauri/tauri.conf.json",
+      "release": {
+        "version": "0.6.74-beta.20261125.1",
+        "tag": "v0.6.74",
+        "asset": "DBX_0.6.74-beta.20261125.1_x64-setup.exe",
+        "url": "https://github.com/t8y2/dbx/releases/download/v0.6.74/DBX_0.6.74-beta.20261125.1_x64-setup.exe",
+        "sha256": "62adbcda7ce0edc2aceb6cd4d4f7f73b4558fb35dda7dbff6c4763ead0f6e933",
+        "sha256_source": "https://github.com/t8y2/dbx/releases/tag/v0.6.74"
+      },
+      "mac": {
+        "app_names": [
+          "DBX.app"
+        ],
+        "brew_cask": "dbx",
+        "releases": {
+          "arm64": {
+            "tag": "v0.6.79",
+            "version": "0.6.79",
+            "asset": "DBX_0.6.79_arm64.dmg",
+            "url": "https://github.com/t8y2/dbx/releases/download/v0.6.79/DBX_0.6.79_arm64.dmg",
+            "sha256": "3b504149006446543a9b0e2742c5c7dfca0938164b6aeabaaf5c6f019cd9e255"
+          },
+          "x64": {
+            "tag": "v0.6.79",
+            "version": "0.6.79",
+            "asset": "DBX_0.6.79_x64.dmg",
+            "url": "https://github.com/t8y2/dbx/releases/download/v0.6.79/DBX_0.6.79_x64.dmg",
+            "sha256": "24d4cc6ed47d4a1b418a39aff392c3af3f2d93b011eb0d945e523f6097acf749"
+          }
+        }
+      },
+      "linux": {
+        "deb_packages": [
+          "dbx"
+        ],
+        "releases": {
+          "x64": {
+            "tag": "v0.6.79",
+            "version": "0.6.79",
+            "asset": "DBX_0.6.79_amd64.deb",
+            "url": "https://github.com/t8y2/dbx/releases/download/v0.6.79/DBX_0.6.79_amd64.deb",
+            "sha256": "db3526abf1357355a2b323c31c9e5b0cf796d67919c9a62080ee106014ad9cb7"
+          },
+          "arm64": {
+            "tag": "v0.6.79",
+            "version": "0.6.79",
+            "asset": "DBX_0.6.79_arm64.deb",
+            "url": "https://github.com/t8y2/dbx/releases/download/v0.6.79/DBX_0.6.79_arm64.deb",
+            "sha256": "94d5ecac0638e61c8d05ae28f6291dd312338b533b9ddcee3a2286baf66d2d95"
+          }
+        }
+      }
+    },
+    {
+      "id": "terax",
+      "name": "Terax",
+      "display_name_pattern": "Terax(?: \\d.*)?",
+      "notes": "Pinned to the locally observed version. UAC may require confirmation.",
+      "repository": "crynta/terax-ai",
+      "observed_version": "0.9.0",
+      "source_evidence": "Registry publisher Crynta and ProductVersion match release; upstream config sets currentUser NSIS",
+      "architectures": [
+        "x64"
+      ],
+      "installer_type": "NSIS",
+      "installer_args": [
+        "/S"
+      ],
+      "installer_evidence_url": "https://github.com/crynta/terax-ai/blob/v0.9.0/src-tauri/tauri.conf.json",
+      "release": {
+        "version": "0.9.0",
+        "tag": "v0.9.0",
+        "asset": "Terax_0.9.0_x64-setup.exe",
+        "url": "https://github.com/crynta/terax-ai/releases/download/v0.9.0/Terax_0.9.0_x64-setup.exe",
+        "sha256": "dfe2768169f309d4d9ee566c74550db2d58842e01ac2a8d48f8ccf5b217d57a5",
+        "sha256_source": "https://github.com/crynta/terax-ai/releases/tag/v0.9.0"
+      },
+      "mac": {
+        "app_names": [
+          "Terax.app"
+        ],
+        "brew_cask": "terax",
+        "releases": {
+          "arm64": {
+            "tag": "v0.9.0",
+            "version": "0.9.0",
+            "asset": "Terax_0.9.0_aarch64.dmg",
+            "url": "https://github.com/crynta/terax-ai/releases/download/v0.9.0/Terax_0.9.0_aarch64.dmg",
+            "sha256": "e87dcaf5b50d6afc7fd42bb024404c06326e7ec5f41c0d0e0be5c3824ba3e25e"
+          },
+          "x64": {
+            "tag": "v0.9.0",
+            "version": "0.9.0",
+            "asset": "Terax_0.9.0_x64.dmg",
+            "url": "https://github.com/crynta/terax-ai/releases/download/v0.9.0/Terax_0.9.0_x64.dmg",
+            "sha256": "3d7bcecebb59ef3b7cadaac41ad1f2fd7ee2c958c7110def05571d63ac26a739"
+          }
+        }
+      },
+      "linux": {
+        "deb_packages": [
+          "terax"
+        ],
+        "releases": {
+          "x64": {
+            "tag": "v0.9.0",
+            "version": "0.9.0",
+            "asset": "Terax_0.9.0_amd64.deb",
+            "url": "https://github.com/crynta/terax-ai/releases/download/v0.9.0/Terax_0.9.0_amd64.deb",
+            "sha256": "7f7f0652bc9e6195d4ffe1ac14c415335a3d2b9e5a936220f18886cd140f7df5"
+          }
+        }
+      }
+    },
+    {
+      "id": "magpie",
+      "name": "Magpie",
+      "display_name_pattern": "Magpie(?: \\d.*)?",
+      "notes": "Prefers Scoop (extras/magpie-ai). Fallback GitHub release is a self-installing GUI requiring folder confirmation (waits up to 300s for registration).",
+      "package_managers": {
+        "scoop": "extras/magpie-ai"
+      },
+      "repository": "yetone/magpie-releases",
+      "observed_version": "0.1.5985",
+      "source_evidence": "Registry publisher yetone and homepage usemagpie.ai link to yetone/magpie and magpie-releases; installed magpie.exe ProductVersion 0.1.5985",
+      "architectures": [
+        "x64"
+      ],
+      "installer_type": "self-install",
+      "installer_args": [],
+      "installer_evidence_url": "https://github.com/yetone/magpie/blob/v0.1.5985/internal/update/install.go",
+      "release": {
+        "version": "0.1.5985",
+        "tag": "v0.1.5985",
+        "asset": "magpie-windows-amd64.exe",
+        "url": "https://github.com/yetone/magpie-releases/releases/download/v0.1.5985/magpie-windows-amd64.exe",
+        "sha256": "81a9d06403f4fb36f40a0ed0c1bcc37ec833a655c5f6898c22528f8693541bc5",
+        "sha256_source": "https://github.com/yetone/magpie-releases/releases/tag/v0.1.5985"
+      },
+      "wait_for_exit": false,
+      "mac": {
+        "app_names": [
+          "Magpie.app"
+        ],
+        "brew_cask": "magpie",
+        "releases": {
+          "arm64": {
+            "tag": "v0.1.6280",
+            "version": "0.1.6280",
+            "asset": "magpie-darwin-arm64.dmg",
+            "url": "https://github.com/yetone/magpie-releases/releases/download/v0.1.6280/magpie-darwin-arm64.dmg",
+            "sha256": "e4c2bcaeecec304b509de979abb80244fc25eea136f6122ac68e0e2637baa0b0"
+          },
+          "x64": {
+            "tag": "v0.1.6280",
+            "version": "0.1.6280",
+            "asset": "magpie-darwin-amd64.dmg",
+            "url": "https://github.com/yetone/magpie-releases/releases/download/v0.1.6280/magpie-darwin-amd64.dmg",
+            "sha256": "32036c249b1c0366f9a0cb833820a35d53d1f8d2a301c294ea9ea437e98b8e4d"
+          }
+        }
+      },
+      "linux": {
+        "binary": "magpie",
+        "releases": {
+          "x64": {
+            "tag": "v0.1.6280",
+            "version": "0.1.6280",
+            "asset": "magpie-linux-amd64",
+            "url": "https://github.com/yetone/magpie-releases/releases/download/v0.1.6280/magpie-linux-amd64",
+            "sha256": "b7c6faeef48b97b093dd61d3ff45aca7f7ca7cd20b5b703abdba1775c73aadd5"
+          },
+          "arm64": {
+            "tag": "v0.1.6280",
+            "version": "0.1.6280",
+            "asset": "magpie-linux-arm64",
+            "url": "https://github.com/yetone/magpie-releases/releases/download/v0.1.6280/magpie-linux-arm64",
+            "sha256": "52959c94de032e1f80e4263b7083b03208d43246a61d03c499df6740dbf945d2"
+          }
+        }
+      }
+    },
+    {
+      "id": "octop",
+      "name": "Octop",
+      "display_name_pattern": "Octop(?: \\d.*)?",
+      "notes": "Prefers winget (Tencent.Octop); falls back to pinned GitHub release.",
+      "package_managers": {
+        "winget": "Tencent.Octop"
+      },
+      "repository": "TencentCloud/Octop",
+      "observed_version": "1.0.0",
+      "source_evidence": "Registry display name/version and Windows uninstall.exe /S match upstream desktop release and NSIS packaging script",
+      "architectures": [
+        "x64"
+      ],
+      "installer_type": "NSIS",
+      "installer_args": [
+        "/S"
+      ],
+      "installer_evidence_url": "https://github.com/TencentCloud/Octop/blob/v1.0.0/desktop/package-release.sh",
+      "release": {
+        "version": "1.0.0",
+        "tag": "v1.0.0",
+        "asset": "Octop-desktop-windows-amd64-1.0.0.exe",
+        "url": "https://github.com/TencentCloud/Octop/releases/download/v1.0.0/Octop-desktop-windows-amd64-1.0.0.exe",
+        "sha256": "0885d22e96cffcc79e180ab735628dc53a58d355fd9c8a1ea9fd0bc588593313",
+        "sha256_source": "https://github.com/TencentCloud/Octop/releases/tag/v1.0.0"
+      },
+      "mac": {
+        "app_names": [
+          "Octop.app"
+        ],
+        "releases": {
+          "arm64": {
+            "tag": "v1.0.3b12",
+            "version": "1.0.3b12",
+            "asset": "Octop-desktop-darwin-arm64-1.0.3b12.dmg",
+            "url": "https://github.com/TencentCloud/Octop/releases/download/v1.0.3b12/Octop-desktop-darwin-arm64-1.0.3b12.dmg",
+            "sha256": "90fe7d5b0cae485b327535067cc212c6095b9164a0e5fbc84e7dc9d487ed7230"
+          },
+          "x64": {
+            "tag": "v1.0.3b12",
+            "version": "1.0.3b12",
+            "asset": "Octop-desktop-darwin-amd64-1.0.3b12.dmg",
+            "url": "https://github.com/TencentCloud/Octop/releases/download/v1.0.3b12/Octop-desktop-darwin-amd64-1.0.3b12.dmg",
+            "sha256": "5d379e2020df9d66508ed95463dcae4a1158bbab367bd1f24efc0e76358f8b40"
+          }
+        }
+      },
+      "linux": {
+        "deb_packages": [
+          "octop",
+          "octop-desktop"
+        ],
+        "releases": {
+          "x64": {
+            "tag": "v1.0.3b12",
+            "version": "1.0.3b12",
+            "asset": "Octop-desktop-linux-amd64-1.0.3b12.deb",
+            "url": "https://github.com/TencentCloud/Octop/releases/download/v1.0.3b12/Octop-desktop-linux-amd64-1.0.3b12.deb",
+            "sha256": "2746087274df0da8dcfe2ab2fb52f2f2b072829e471743aac22576e1073186da"
+          },
+          "arm64": {
+            "tag": "v1.0.3b12",
+            "version": "1.0.3b12",
+            "asset": "Octop-desktop-linux-arm64-1.0.3b12.deb",
+            "url": "https://github.com/TencentCloud/Octop/releases/download/v1.0.3b12/Octop-desktop-linux-arm64-1.0.3b12.deb",
+            "sha256": "b3f5e47fb670846bcdfc8c681cbf59d9ddc49dc56e4f8c71a52fbf7084e6c9da"
+          }
+        }
+      }
+    },
+    {
+      "id": "coreutils",
+      "name": "Coreutils for Windows",
+      "display_name_pattern": "Coreutils for Windows(?: version)?(?: \\d.*)?",
+      "repository": "microsoft/coreutils",
+      "observed_version": "2026.6.16",
+      "source_evidence": "Registry GitHub URL and version; Microsoft winget manifest confirms x64 Inno installer and SHA-256",
+      "architectures": [
+        "x64"
+      ],
+      "installer_type": "Inno Setup",
+      "installer_args": [
+        "/VERYSILENT",
+        "/SUPPRESSMSGBOXES",
+        "/NORESTART",
+        "/SP-"
+      ],
+      "installer_evidence_url": "https://github.com/microsoft/winget-pkgs/blob/master/manifests/m/Microsoft/Coreutils/2026.6.16/Microsoft.Coreutils.installer.yaml",
+      "notes": "Prefers Scoop (main/microsoft-coreutils) or winget (Microsoft.Coreutils); falls back to pinned GitHub release.",
+      "package_managers": {
+        "scoop": "main/microsoft-coreutils",
+        "winget": "Microsoft.Coreutils"
+      },
+      "release": {
+        "version": "2026.6.16",
+        "tag": "v2026.6.16",
+        "asset": "coreutils-2026.6.16-x64.exe",
+        "url": "https://github.com/microsoft/coreutils/releases/download/v2026.6.16/coreutils-2026.6.16-x64.exe",
+        "sha256": "f862b1aa433310420ae20f9b1384f3f974a26ba98ae37ac548061116a3ef6c62",
+        "sha256_source": "https://github.com/microsoft/coreutils/releases/tag/v2026.6.16"
+      },
+      "mac": {
+        "binary": "coreutils",
+        "brew_formula": "uutils-coreutils"
+      },
+      "linux": {
+        "system_provided": true
+      }
+    },
+    {
+      "id": "redis",
+      "name": "Redis on Windows",
+      "display_name_pattern": "Redis\\ on\\ Windows(?: \\d.*)?",
+      "repository": "microsoftarchive/redis",
+      "observed_version": "3.0.504",
+      "source_evidence": "Registry URL MSOpenTech/redis redirects to microsoftarchive/redis; installed MSI product code matches Microsoft winget manifest",
+      "architectures": [
+        "x64"
+      ],
+      "installer_type": "MSI",
+      "installer_args": [
+        "/qn",
+        "/norestart",
+        "ADD_INSTALLFOLDER_TO_PATH=1"
+      ],
+      "installer_evidence_url": "https://github.com/microsoft/winget-pkgs/blob/master/manifests/r/Redis/Redis/3.0.504/Redis.Redis.installer.yaml",
+      "notes": "Prefers winget (Redis.Redis) for the legacy 3.0.504 Windows port; falls back to pinned GitHub MSI. Does not migrate database files, passwords or service configuration.",
+      "package_managers": {
+        "winget": "Redis.Redis"
+      },
+      "release": {
+        "version": "3.0.504",
+        "tag": "win-3.0.504",
+        "asset": "Redis-x64-3.0.504.msi",
+        "url": "https://github.com/microsoftarchive/redis/releases/download/win-3.0.504/Redis-x64-3.0.504.msi",
+        "sha256": "1270bacbfafd7fa60af905abbe01d419beb6fbb20aa9350170ce7b93777f98d0",
+        "sha256_source": "https://github.com/microsoft/winget-pkgs/blob/master/manifests/r/Redis/Redis/3.0.504/Redis.Redis.installer.yaml"
+      },
+      "mac": {
+        "binary": "redis-server",
+        "brew_formula": "redis"
+      },
+      "linux": {
+        "binary": "redis-server",
+        "apt": "redis-server"
+      }
+    },
+    {
+      "id": "sqlcmd",
+      "name": "Sqlcmd Tools",
+      "display_name_pattern": "Sqlcmd\\ Tools(?: \\d.*)?",
+      "repository": "microsoft/go-sqlcmd",
+      "observed_version": "1.10.0",
+      "source_evidence": "Registry GitHub URL, version and installed MSI product code match Microsoft winget manifest",
+      "architectures": [
+        "x64"
+      ],
+      "installer_type": "MSI",
+      "installer_args": [
+        "/qn",
+        "/norestart"
+      ],
+      "installer_evidence_url": "https://github.com/microsoft/winget-pkgs/blob/master/manifests/m/Microsoft/Sqlcmd/1.10.0/Microsoft.Sqlcmd.installer.yaml",
+      "notes": "Prefers Scoop (main/go-sqlcmd) or winget (Microsoft.Sqlcmd); falls back to pinned GitHub MSI.",
+      "package_managers": {
+        "scoop": "main/go-sqlcmd",
+        "winget": "Microsoft.Sqlcmd"
+      },
+      "release": {
+        "version": "1.10.0",
+        "tag": "v1.10.0",
+        "asset": "sqlcmd-amd64.msi",
+        "url": "https://github.com/microsoft/go-sqlcmd/releases/download/v1.10.0/sqlcmd-amd64.msi",
+        "sha256": "50c441f39c7087679bc23a957fd1ae1c67a0b47dfe7b93ef611921f41fd5697c",
+        "sha256_source": "https://github.com/microsoft/go-sqlcmd/releases/tag/v1.10.0"
+      },
+      "mac": {
+        "binary": "sqlcmd",
+        "brew_formula": "sqlcmd",
+        "releases": {
+          "arm64": {
+            "tag": "v1.11.0",
+            "version": "1.11.0",
+            "asset": "sqlcmd-darwin-arm64.tar.bz2",
+            "url": "https://github.com/microsoft/go-sqlcmd/releases/download/v1.11.0/sqlcmd-darwin-arm64.tar.bz2",
+            "sha256": "7ac5165d6d20389b4f3c4ec41672811dd0f7a20b1ca2a3986b7ec78f11b837ee"
+          },
+          "x64": {
+            "tag": "v1.11.0",
+            "version": "1.11.0",
+            "asset": "sqlcmd-darwin-amd64.tar.bz2",
+            "url": "https://github.com/microsoft/go-sqlcmd/releases/download/v1.11.0/sqlcmd-darwin-amd64.tar.bz2",
+            "sha256": "9fcd2c91067be918b2f15ba3769d95989e3568d88f03d953114003f0a2e55cf4"
+          }
+        }
+      },
+      "linux": {
+        "binary": "sqlcmd",
+        "brew_formula": "sqlcmd",
+        "releases": {
+          "x64": {
+            "tag": "v1.11.0",
+            "version": "1.11.0",
+            "asset": "sqlcmd-linux-amd64.tar.bz2",
+            "url": "https://github.com/microsoft/go-sqlcmd/releases/download/v1.11.0/sqlcmd-linux-amd64.tar.bz2",
+            "sha256": "2e41111d2e00782d50b9f8887bf603890af1e85e308708703e4ce27dc3c410e7"
+          },
+          "arm64": {
+            "tag": "v1.11.0",
+            "version": "1.11.0",
+            "asset": "sqlcmd-linux-arm64.tar.bz2",
+            "url": "https://github.com/microsoft/go-sqlcmd/releases/download/v1.11.0/sqlcmd-linux-arm64.tar.bz2",
+            "sha256": "9e8540e7d8e6d9941a73846b7cf9bbbe20d20b2abb9b0f0fa43fdc35ea9f157f"
+          }
+        }
+      }
+    },
+    {
+      "id": "rustyfiles",
+      "name": "rustyfiles",
+      "display_name_pattern": "rustyfiles(?: \\d.*)?",
+      "repository": "gelenmedya/rustyfiles",
+      "observed_version": "1.2.0",
+      "source_evidence": "Local registry DisplayName rustyfiles 1.2.0 (Publisher Özer Güzel) and upstream GitHub releases + official Scoop bucket gelenmedya/scoop-rustyfiles",
+      "architectures": [
+        "x64"
+      ],
+      "installer_type": "Velopack",
+      "installer_args": [
+        "--silent"
+      ],
+      "notes": "Prefers official Scoop bucket (rustyfiles/rustyfiles from gelenmedya/scoop-rustyfiles); falls back to pinned Velopack GitHub release.",
+      "package_managers": {
+        "scoop": "rustyfiles/rustyfiles",
+        "scoop_bucket_url": "https://github.com/gelenmedya/scoop-rustyfiles"
+      },
+      "release": {
+        "version": "1.2.0",
+        "tag": "v1.2.0",
+        "asset": "rustyfiles-win-Setup.exe",
+        "url": "https://github.com/gelenmedya/rustyfiles/releases/download/v1.2.0/rustyfiles-win-Setup.exe",
+        "sha256": "833608f9ce89573c6a9dac5637db083cc80fc8ba4215918eb23dd8011437d22a",
+        "sha256_source": "https://github.com/gelenmedya/rustyfiles/releases/tag/v1.2.0"
+      },
+      "mac": {
+        "app_names": [
+          "rustyfiles.app",
+          "Rustyfiles.app"
+        ],
+        "releases": {
+          "arm64": {
+            "tag": "v1.2.0",
+            "version": "1.2.0",
+            "asset": "rustyfiles-mac-arm64.dmg",
+            "url": "https://github.com/gelenmedya/rustyfiles/releases/download/v1.2.0/rustyfiles-mac-arm64.dmg",
+            "sha256": "5b74b262c9725da305967991900ce6da62046b849bd29681ea2ecae69d7656db"
+          },
+          "x64": {
+            "tag": "v1.2.0",
+            "version": "1.2.0",
+            "asset": "rustyfiles-mac.dmg",
+            "url": "https://github.com/gelenmedya/rustyfiles/releases/download/v1.2.0/rustyfiles-mac.dmg",
+            "sha256": "5b74b262c9725da305967991900ce6da62046b849bd29681ea2ecae69d7656db"
+          }
+        }
+      }
+    }
+  ]
+}

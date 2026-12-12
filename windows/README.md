@@ -1,12 +1,13 @@
 # Windows Changes
 
-## GitHub desktop application restore
+## Desktop application restore (`--init`)
 
-See [desktop-apps.md](desktop-apps.md) for the local software inventory, pinned GitHub
-installers, and migration commands. Run `python install.py --scan-desktop-apps` to
-refresh the inventory or `python install.py --desktop-apps-only --dry-run` to preview restoration.
-Desktop application installation requires `--init`: use `python install.py --init` for
-initial setup, or `python install.py --init --desktop-apps-only` for just these apps.
+See [desktop-apps.md](desktop-apps.md) and [../common/desktop-apps.json](../common/desktop-apps.json) for the
+cross-platform catalog (Windows Scoop/winget, macOS Homebrew, Linux apt/deb, and verified GitHub Release fallbacks).
+Run `python install.py --scan-desktop-apps` on Windows to refresh the local inventory, or
+`python3 install.py --desktop-apps-only --dry-run` on Windows/macOS/Linux to preview restoration.
+Desktop application installation requires `--init`: use `python3 install.py --init` for initial setup, or
+`python3 install.py --init --desktop-apps-only` for just these apps.
 
 ## Disable 'Microsoft Hotkeys'
 
