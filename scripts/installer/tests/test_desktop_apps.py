@@ -237,6 +237,7 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
         'antigravity',
         'antigravity-ide',
         'grok-bot',
+        'workbuddy',
     } <= winget_ids
     assert {
         'orca',
@@ -261,6 +262,7 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
         'antigravity',
         'antigravity-ide',
         'grok-bot',
+        'workbuddy',
     } <= mac_ids
     assert {'orca', 'multica', 'winc', 'clash-verge', 'magpie', 'redis', 'coreutils', 'sqlcmd', '7zip'} <= linux_ids
 

@@ -1362,6 +1362,28 @@
         ],
         "brew_cask": "grok-bot"
       }
+    },
+    {
+      "id": "workbuddy",
+      "name": "WorkBuddy",
+      "display_name_pattern": "WorkBuddy(?: \\d.*)?",
+      "homepage": "https://www.workbuddy.cn/",
+      "source_evidence": "Windows winget Tencent.WorkBuddy; macOS Homebrew cask workbuddy-cn",
+      "architectures": [
+        "x64",
+        "arm64"
+      ],
+      "installer_args": [],
+      "notes": "Installed via winget (Tencent.WorkBuddy) on Windows and Homebrew cask (workbuddy-cn) on macOS.",
+      "package_managers": {
+        "winget": "Tencent.WorkBuddy"
+      },
+      "mac": {
+        "app_names": [
+          "WorkBuddy.app"
+        ],
+        "brew_cask": "workbuddy-cn"
+      }
     }
   ]
 }
