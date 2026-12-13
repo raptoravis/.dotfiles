@@ -1,7 +1,7 @@
 # 跨平台桌面软件清单与换机恢复（Windows / macOS / Linux）
 
 2026-12-10 扫描本机 195 条 Windows 注册表安装记录，结合安装目录的 Electron 更新配置、Winc 的 NOTICE
-和 GitHub Releases 核对来源，整理并扩充至 43 个桌面/工具项目，统一存放于 `../common/desktop-apps.json`，
+和 GitHub Releases 核对来源，整理并扩充至 39 个桌面/工具项目，统一存放于 `../common/desktop-apps.json`，
 现已支持 **Windows**、**macOS** 和 **Linux** 换机恢复。
 这是补充清单；基础工具链、AI CLI 等仍由各平台默认安装流程管理。
 
@@ -55,17 +55,13 @@ Microsoft Coreutils 已从普通 winget 列表移至本清单；原来的 cargo 
 | `tools3000` | GitHub Release (`1.6.42`) | — | — | [yuan278501381/Tools3000](https://github.com/yuan278501381/Tools3000) |
 | `argus` | winget `Ray-lea.Argus` | — | — | [Ray-lea/Argus](https://github.com/Ray-lea/Argus) |
 | `winc` | Scoop `extras/winc` → winget `DEEIX-AI.Winc` | Brew cask `winc` → `.dmg` | `.deb` (x64/arm64) | [DEEIX-AI/Winc](https://github.com/DEEIX-AI/Winc) |
-| `ds-bot` | winget `Fei2411.DS-Bot` | `.zip` (arm64/x64) | `.deb` (x64) | [Fei2411/DS-Bot](https://github.com/Fei2411/DS-Bot) |
 | `openmausbot` | GitHub Release (`0.1.153`) | `.dmg` (arm64/x64) | `.deb` (x64) | [milind-soni/OpenMausBot](https://github.com/milind-soni/OpenMausBot) |
-| `t3code` | Scoop `extras/t3code` → winget `T3Tools.T3Code` | Brew cask `t3-code` → `.dmg` | `.deb` (x64/arm64) | [pingdotgg/t3code](https://github.com/pingdotgg/t3code) |
 | `antigravity-tools` | winget `lbjlaq.AntigravityTools` | Brew tap+cask `antigravity-tools` → `.dmg` | `.deb` (x64/arm64) | [lbjlaq/Antigravity-Manager](https://github.com/lbjlaq/Antigravity-Manager) |
 | `clash-verge` | Scoop `extras/clash-verge-rev` → winget `ClashVergeRev.ClashVergeRev` | Brew cask `clash-verge-rev` → `.dmg` | `.deb` (x64/arm64) | [clash-verge-rev/clash-verge-rev](https://github.com/clash-verge-rev/clash-verge-rev) |
 | `picview` | Scoop `extras/picview` → winget `Ruben2776.PicView` | Brew cask `picview` → `.dmg` | — | [Ruben2776/PicView](https://github.com/Ruben2776/PicView) |
-| `lobehub` | winget `LobeHub.LobeHub` | Brew cask `lobehub` → `.dmg` | `.deb` (x64) | [lobehub/lobehub](https://github.com/lobehub/lobehub) |
 | `dbx` | Scoop `extras/dbx` → winget `t8y2.DBX` | Brew cask `dbx` → `.dmg` | `.deb` (x64/arm64) | [t8y2/dbx](https://github.com/t8y2/dbx) |
 | `terax` | GitHub Release (`0.9.0`) | Brew cask `terax` → `.dmg` | `.deb` (x64) | [crynta/terax-ai](https://github.com/crynta/terax-ai) |
 | `magpie` | Scoop `extras/magpie-ai` | Brew cask `magpie` → `.dmg` | binary (x64/arm64 → `~/.local/bin/magpie`) | [yetone/magpie-releases](https://github.com/yetone/magpie-releases) |
-| `octop` | winget `Tencent.Octop` | `.dmg` (arm64/x64) | `.deb` (x64/arm64) | [TencentCloud/Octop](https://github.com/TencentCloud/Octop) |
 | `coreutils` | Scoop `main/microsoft-coreutils` → winget `Microsoft.Coreutils` | Brew `uutils-coreutils` | 系统自带 | [microsoft/coreutils](https://github.com/microsoft/coreutils) |
 | `redis` | winget `Redis.Redis` | Brew `redis` | `apt` `redis-server` | [microsoftarchive/redis](https://github.com/microsoftarchive/redis) |
 | `sqlcmd` | Scoop `main/go-sqlcmd` → winget `Microsoft.Sqlcmd` | Brew `sqlcmd` → `.tar.bz2` | Brew `sqlcmd` → `.tar.bz2` | [microsoft/go-sqlcmd](https://github.com/microsoft/go-sqlcmd) |
@@ -94,18 +90,17 @@ Microsoft Coreutils 已从普通 winget 列表移至本清单；原来的 cargo 
 | `antigravity-ide` | winget `Google.AntigravityIDE` | Brew cask `antigravity-ide` | — | [antigravity.google](https://antigravity.google/) |
 | `grok-bot` | winget `xAI.GrokBot` | Brew cask `grok-bot` | — | [x.ai/bot](https://x.ai/bot) |
 
-覆盖统计：Windows 43 项（40 项走 Scoop/winget），macOS 32 项（27 项走 Homebrew），Linux 17 项。`--download-only` 用于预先缓存当前平台已核实的兜底 GitHub 安装包。
+覆盖统计：Windows 39 项（36 项走 Scoop/winget），macOS 28 项（25 项走 Homebrew），Linux 13 项。`--download-only` 用于预先缓存当前平台已核实的兜底 GitHub 安装包。
 
 每个配方记录安装记录匹配规则、来源证据、架构、release tag、精确下载地址、安装参数和 GitHub
 提供的 SHA-256；旧 Redis release 未提供 digest，使用 Microsoft winget 官方清单中的 SHA-256。
 新增配方另附安装类型、安装方式的来源链接和校验值来源。
-DS Bot 下载地址已随上游重定向到 `Fei-Craft/DS-Bot`。
 
 ## 文件与维护
 
 - `desktop-apps.inventory.json`：Windows 扫描快照，包含实际版本、发布者、官网、GitHub 来源及是否已有恢复配方。
 - `desktop-apps.audit.json`：Windows 逐项来源复核证据，记录本机程序版本、发布者、可迁移路径、文件哈希及来源对应依据。
-- `../common/desktop-apps.json`：跨平台（Windows / macOS / Linux）43 份安装配方。此文件不包含账户或令牌。
+- `../common/desktop-apps.json`：跨平台（Windows / macOS / Linux）39 份安装配方。此文件不包含账户或令牌。
 - `../scripts/installer/desktop_apps.py`：Windows 注册表扫描与跨平台桌面软件恢复实现。
 
 添加或更新软件时，在 GitHub Releases 确认对应架构的安装包，将精确 URL、版本、文件名和

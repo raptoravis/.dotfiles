@@ -173,7 +173,9 @@ def test_registration_failure_is_reported(desktop_context: InstallContext) -> No
 def test_checked_in_catalogue_has_valid_recipes() -> None:
     """Ensure all recorded applications have valid Windows, macOS, and Linux recipes."""
     catalog = desktop_apps.load_catalog(Path(__file__).resolve().parents[3])
-    assert len({app['id'] for app in catalog}) == len(catalog)
+    catalog_ids = {app['id'] for app in catalog}
+    assert len(catalog_ids) == len(catalog)
+    assert {'t3code', 'ds-bot', 'lobehub', 'octop'}.isdisjoint(catalog_ids)
     for app in catalog:
         assert app.get('release') or app.get('package_managers')
         if 'release' in app:
@@ -196,7 +198,6 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
         'orca',
         'multica',
         'winc',
-        't3code',
         'clash-verge',
         'picview',
         'dbx',
@@ -211,10 +212,7 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
     } <= scoop_ids
     assert {
         'argus',
-        'ds-bot',
         'antigravity-tools',
-        'lobehub',
-        'octop',
         'redis',
         'geek',
         'wetype',
@@ -243,10 +241,8 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
     assert {
         'orca',
         'winc',
-        't3code',
         'antigravity-tools',
         'clash-verge',
-        'lobehub',
         'dbx',
         'terax',
         'magpie',
@@ -266,7 +262,7 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
         'antigravity-ide',
         'grok-bot',
     } <= mac_ids
-    assert {'orca', 'multica', 'winc', 't3code', 'clash-verge', 'magpie', 'redis', 'coreutils', 'sqlcmd', '7zip'} <= linux_ids
+    assert {'orca', 'multica', 'winc', 'clash-verge', 'magpie', 'redis', 'coreutils', 'sqlcmd', '7zip'} <= linux_ids
 
 
 def _write_catalog(ctx: InstallContext, apps: list[dict]) -> None:
