@@ -206,6 +206,8 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
         'rustyfiles',
         'geek',
         'notepadplusplus',
+        '7zip',
+        'potplayer',
     } <= scoop_ids
     assert {
         'argus',
@@ -222,6 +224,21 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
         'notepadplusplus',
         'ima',
         'dida',
+        '7zip',
+        'chrome',
+        'everything',
+        'potplayer',
+        'pwsh',
+        'phoxosee',
+        'feishu',
+        'baidunetdisk',
+        'uu-remote',
+        'chatgpt',
+        'claude-desktop',
+        'ollama',
+        'antigravity',
+        'antigravity-ide',
+        'grok-bot',
     } <= winget_ids
     assert {
         'orca',
@@ -237,8 +254,19 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
         'wetype',
         'qq',
         'wechat',
+        '7zip',
+        'chrome',
+        'feishu',
+        'baidunetdisk',
+        'uu-remote',
+        'chatgpt',
+        'claude-desktop',
+        'ollama',
+        'antigravity',
+        'antigravity-ide',
+        'grok-bot',
     } <= mac_ids
-    assert {'orca', 'multica', 'winc', 't3code', 'clash-verge', 'magpie', 'redis', 'coreutils', 'sqlcmd'} <= linux_ids
+    assert {'orca', 'multica', 'winc', 't3code', 'clash-verge', 'magpie', 'redis', 'coreutils', 'sqlcmd', '7zip'} <= linux_ids
 
 
 def _write_catalog(ctx: InstallContext, apps: list[dict]) -> None:

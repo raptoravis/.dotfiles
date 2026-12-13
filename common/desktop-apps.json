@@ -1320,6 +1320,316 @@
       "package_managers": {
         "winget": "Appest.Dida"
       }
+    },
+    {
+      "id": "7zip",
+      "name": "7-Zip",
+      "display_name_pattern": "7-Zip(?: \\d.*)?",
+      "homepage": "https://www.7-zip.org/",
+      "source_evidence": "Scoop main/7zip, winget 7zip.7zip, Homebrew sevenzip, apt p7zip-full",
+      "architectures": [
+        "x64",
+        "arm64"
+      ],
+      "installer_args": [],
+      "notes": "Prefers Scoop (main/7zip) or winget (7zip.7zip) on Windows; Homebrew sevenzip on macOS; apt p7zip-full on Linux.",
+      "package_managers": {
+        "scoop": "main/7zip",
+        "winget": "7zip.7zip"
+      },
+      "mac": {
+        "binary": "7zz",
+        "brew_formula": "sevenzip"
+      },
+      "linux": {
+        "binary": "7z",
+        "apt": "p7zip-full"
+      }
+    },
+    {
+      "id": "chrome",
+      "name": "Google Chrome",
+      "display_name_pattern": "Google\\ Chrome(?: \\d.*)?",
+      "homepage": "https://www.google.com/chrome/",
+      "source_evidence": "Windows winget Google.Chrome; macOS Homebrew cask google-chrome",
+      "architectures": [
+        "x64",
+        "arm64"
+      ],
+      "installer_args": [],
+      "notes": "Installed via winget (Google.Chrome) on Windows and Homebrew cask (google-chrome) on macOS.",
+      "package_managers": {
+        "winget": "Google.Chrome"
+      },
+      "mac": {
+        "app_names": [
+          "Google Chrome.app"
+        ],
+        "brew_cask": "google-chrome"
+      }
+    },
+    {
+      "id": "everything",
+      "name": "Everything",
+      "display_name_pattern": "Everything(?: \\d.*)?",
+      "homepage": "https://www.voidtools.com/",
+      "source_evidence": "Windows winget voidtools.Everything",
+      "architectures": [
+        "x64",
+        "arm64"
+      ],
+      "installer_args": [],
+      "notes": "Installed via winget (voidtools.Everything).",
+      "package_managers": {
+        "winget": "voidtools.Everything"
+      }
+    },
+    {
+      "id": "potplayer",
+      "name": "PotPlayer",
+      "display_name_pattern": "PotPlayer(?:-64\\ bit|-32\\ bit)?(?: \\d.*)?",
+      "homepage": "https://potplayer.daum.net/",
+      "source_evidence": "Scoop extras/potplayer and winget Daum.PotPlayer",
+      "architectures": [
+        "x64",
+        "arm64"
+      ],
+      "installer_args": [],
+      "notes": "Prefers Scoop (extras/potplayer) or winget (Daum.PotPlayer).",
+      "package_managers": {
+        "scoop": "extras/potplayer",
+        "winget": "Daum.PotPlayer"
+      }
+    },
+    {
+      "id": "pwsh",
+      "name": "PowerShell 7",
+      "display_name_pattern": "PowerShell(?: \\d.*)?",
+      "homepage": "https://github.com/PowerShell/PowerShell",
+      "repository": "PowerShell/PowerShell",
+      "source_evidence": "Windows winget Microsoft.PowerShell",
+      "architectures": [
+        "x64",
+        "arm64"
+      ],
+      "installer_args": [],
+      "notes": "Installed via winget (Microsoft.PowerShell) for system-wide MSI and Windows Terminal integration.",
+      "package_managers": {
+        "winget": "Microsoft.PowerShell"
+      }
+    },
+    {
+      "id": "phoxosee",
+      "name": "PhoXoSee",
+      "display_name_pattern": "PhoXoSee(?: \\d.*)?",
+      "homepage": "https://www.phoxo.com/see/",
+      "source_evidence": "Windows winget FULI.PhoXoSee",
+      "architectures": [
+        "x64",
+        "arm64"
+      ],
+      "installer_args": [],
+      "notes": "Installed via winget (FULI.PhoXoSee).",
+      "package_managers": {
+        "winget": "FULI.PhoXoSee"
+      }
+    },
+    {
+      "id": "feishu",
+      "name": "飞书 (Feishu)",
+      "display_name_pattern": "(?:飞书|Feishu)(?: \\d.*)?",
+      "homepage": "https://www.feishu.cn/",
+      "source_evidence": "Windows winget ByteDance.Feishu; macOS Homebrew cask feishu",
+      "architectures": [
+        "x64",
+        "arm64"
+      ],
+      "installer_args": [],
+      "notes": "Installed via winget (ByteDance.Feishu) on Windows and Homebrew cask (feishu) on macOS.",
+      "package_managers": {
+        "winget": "ByteDance.Feishu"
+      },
+      "mac": {
+        "app_names": [
+          "Feishu.app",
+          "Lark.app"
+        ],
+        "brew_cask": "feishu"
+      }
+    },
+    {
+      "id": "baidunetdisk",
+      "name": "百度网盘",
+      "display_name_pattern": "(?:百度网盘|BaiduNetdisk)(?: \\d.*)?",
+      "homepage": "https://pan.baidu.com/",
+      "source_evidence": "Windows winget Baidu.BaiduNetdisk; macOS Homebrew cask baidunetdisk",
+      "architectures": [
+        "x64",
+        "arm64"
+      ],
+      "installer_args": [],
+      "notes": "Installed via winget (Baidu.BaiduNetdisk) on Windows and Homebrew cask (baidunetdisk) on macOS.",
+      "package_managers": {
+        "winget": "Baidu.BaiduNetdisk"
+      },
+      "mac": {
+        "app_names": [
+          "BaiduNetdisk_mac.app"
+        ],
+        "brew_cask": "baidunetdisk"
+      }
+    },
+    {
+      "id": "uu-remote",
+      "name": "UU远程",
+      "display_name_pattern": "(?:UU远程|UURemote)(?: \\d.*)?",
+      "homepage": "https://gv.163.com/",
+      "source_evidence": "Windows winget NetEase.UURemote; macOS Homebrew cask uuremote",
+      "architectures": [
+        "x64",
+        "arm64"
+      ],
+      "installer_args": [],
+      "notes": "Installed via winget (NetEase.UURemote) on Windows and Homebrew cask (uuremote) on macOS.",
+      "package_managers": {
+        "winget": "NetEase.UURemote"
+      },
+      "mac": {
+        "brew_cask": "uuremote"
+      }
+    },
+    {
+      "id": "chatgpt",
+      "name": "ChatGPT",
+      "display_name_pattern": "ChatGPT(?: \\d.*)?",
+      "homepage": "https://openai.com/chatgpt/download/",
+      "source_evidence": "Windows winget OpenAI.ChatGPT; macOS Homebrew cask chatgpt",
+      "architectures": [
+        "x64",
+        "arm64"
+      ],
+      "installer_args": [],
+      "notes": "Installed via winget (OpenAI.ChatGPT) on Windows and Homebrew cask (chatgpt) on macOS.",
+      "package_managers": {
+        "winget": "OpenAI.ChatGPT"
+      },
+      "mac": {
+        "app_names": [
+          "ChatGPT.app"
+        ],
+        "brew_cask": "chatgpt"
+      }
+    },
+    {
+      "id": "claude-desktop",
+      "name": "Claude",
+      "display_name_pattern": "Claude(?: \\d.*)?",
+      "homepage": "https://claude.ai/download",
+      "source_evidence": "Windows winget Anthropic.Claude; macOS Homebrew cask claude",
+      "architectures": [
+        "x64",
+        "arm64"
+      ],
+      "installer_args": [],
+      "notes": "Installed via winget (Anthropic.Claude) on Windows and Homebrew cask (claude) on macOS.",
+      "package_managers": {
+        "winget": "Anthropic.Claude"
+      },
+      "mac": {
+        "app_names": [
+          "Claude.app"
+        ],
+        "brew_cask": "claude"
+      }
+    },
+    {
+      "id": "ollama",
+      "name": "Ollama",
+      "display_name_pattern": "Ollama(?: version)?(?: \\d.*)?",
+      "homepage": "https://ollama.com/",
+      "repository": "ollama/ollama",
+      "source_evidence": "Windows winget Ollama.Ollama; macOS Homebrew cask ollama-app",
+      "architectures": [
+        "x64",
+        "arm64"
+      ],
+      "installer_args": [],
+      "notes": "Installed via winget (Ollama.Ollama) on Windows and Homebrew cask (ollama-app) on macOS.",
+      "package_managers": {
+        "winget": "Ollama.Ollama"
+      },
+      "mac": {
+        "app_names": [
+          "Ollama.app"
+        ],
+        "brew_cask": "ollama-app"
+      }
+    },
+    {
+      "id": "antigravity",
+      "name": "Antigravity",
+      "display_name_pattern": "Antigravity(?: \\d.*)?",
+      "homepage": "https://antigravity.google/",
+      "source_evidence": "Windows winget Google.Antigravity; macOS Homebrew cask antigravity",
+      "architectures": [
+        "x64",
+        "arm64"
+      ],
+      "installer_args": [],
+      "notes": "Installed via winget (Google.Antigravity) on Windows and Homebrew cask (antigravity) on macOS.",
+      "package_managers": {
+        "winget": "Google.Antigravity"
+      },
+      "mac": {
+        "app_names": [
+          "Antigravity.app"
+        ],
+        "brew_cask": "antigravity"
+      }
+    },
+    {
+      "id": "antigravity-ide",
+      "name": "Antigravity IDE",
+      "display_name_pattern": "Antigravity\\ IDE(?: \\([^)]+\\))?(?: \\d.*)?",
+      "homepage": "https://antigravity.google/",
+      "source_evidence": "Windows winget Google.AntigravityIDE; macOS Homebrew cask antigravity-ide",
+      "architectures": [
+        "x64",
+        "arm64"
+      ],
+      "installer_args": [],
+      "notes": "Installed via winget (Google.AntigravityIDE) on Windows and Homebrew cask (antigravity-ide) on macOS.",
+      "package_managers": {
+        "winget": "Google.AntigravityIDE"
+      },
+      "mac": {
+        "app_names": [
+          "Antigravity IDE.app"
+        ],
+        "brew_cask": "antigravity-ide"
+      }
+    },
+    {
+      "id": "grok-bot",
+      "name": "Grok Bot",
+      "display_name_pattern": "Grok\\ Bot(?: \\d.*)?",
+      "homepage": "https://x.ai/bot",
+      "source_evidence": "Windows winget xAI.GrokBot; macOS Homebrew cask grok-bot",
+      "architectures": [
+        "x64",
+        "arm64"
+      ],
+      "installer_args": [],
+      "notes": "Installed via winget (xAI.GrokBot) on Windows and Homebrew cask (grok-bot) on macOS.",
+      "package_managers": {
+        "winget": "xAI.GrokBot"
+      },
+      "mac": {
+        "app_names": [
+          "Grok Bot.app"
+        ],
+        "brew_cask": "grok-bot"
+      }
     }
   ]
 }
