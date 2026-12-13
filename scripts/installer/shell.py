@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import http.client
 import json
 import os
 import shutil
 import socket
+import ssl
 import subprocess
 import time
 import urllib.error
@@ -192,6 +194,93 @@ def run_cmd(
         return CmdResult(127, '', str(exc))
 
 
+_PROXY_ENV_NAMES = (
+    'HTTP_PROXY',
+    'HTTPS_PROXY',
+    'ALL_PROXY',
+    'GLOBAL_AGENT_HTTP_PROXY',
+    'GLOBAL_AGENT_HTTPS_PROXY',
+)
+_PROXY_CLEANUP_NAMES = (*_PROXY_ENV_NAMES, 'NODE_USE_ENV_PROXY')
+_NO_PROXY_ENV_NAMES = ('NO_PROXY', 'GLOBAL_AGENT_NO_PROXY')
+_HTTP_RETRYABLE_EXCEPTIONS = (
+    urllib.error.URLError,
+    TimeoutError,
+    ConnectionError,
+    ssl.SSLError,
+    http.client.HTTPException,
+)
+
+
+def _env_get_ci(source: dict[str, str], name: str) -> str:
+    """Read an environment variable preferring exact/lowercase/uppercase then case-insensitive match."""
+    lower = name.lower()
+    upper = name.upper()
+    if source.get(lower):
+        return source[lower]
+    if source.get(upper):
+        return source[upper]
+    for key, val in source.items():
+        if key.upper() == upper and val:
+            return val
+    return ''
+
+
+def _env_delete_ci(env: dict[str, str], names: tuple[str, ...]) -> None:
+    targets = {n.upper() for n in names}
+    for key in [k for k in env if k.upper() in targets]:
+        del env[key]
+
+
+def _apply_proxy_vars(env: dict[str, str], proxy_url: str, *, is_windows: bool) -> None:
+    _env_delete_ci(env, (*_PROXY_CLEANUP_NAMES, *_NO_PROXY_ENV_NAMES))
+    for name in _PROXY_ENV_NAMES:
+        env[name] = proxy_url
+    env['NODE_USE_ENV_PROXY'] = '1'
+    env['NO_PROXY'] = 'localhost,127.0.0.1'
+    env['GLOBAL_AGENT_NO_PROXY'] = 'localhost,127.0.0.1'
+    if not is_windows:
+        for name in ('http_proxy', 'https_proxy', 'all_proxy'):
+            env[name] = proxy_url
+        env['no_proxy'] = 'localhost,127.0.0.1'
+
+
+def configure_session_proxy_env(
+    env: dict[str, str], proxy_url: str, *, explicit: bool = False, is_windows: bool = False
+) -> bool:
+    """Populate or sanitize proxy environment variables for the current installer session.
+
+    Returns True when an active proxy is configured in ``env`` after normalization.
+    """
+    if explicit:
+        if not proxy_url:
+            _env_delete_ci(env, (*_PROXY_CLEANUP_NAMES, *_NO_PROXY_ENV_NAMES))
+            env['NO_PROXY'] = '*'
+            if not is_windows:
+                env['no_proxy'] = '*'
+            return False
+        _apply_proxy_vars(env, proxy_url, is_windows=is_windows)
+        return True
+
+    existing = _env_get_ci(env, 'https_proxy') or _env_get_ci(env, 'http_proxy')
+    if existing and existing != proxy_url:
+        return True
+
+    if proxy_url and is_proxy_reachable(proxy_url):
+        _apply_proxy_vars(env, proxy_url, is_windows=is_windows)
+        return True
+
+    if proxy_url:
+        removed = False
+        proxy_targets = {n.upper() for n in _PROXY_ENV_NAMES}
+        for key in [k for k in env if k.upper() in proxy_targets and env[k] == proxy_url]:
+            del env[key]
+            removed = True
+        if removed:
+            _env_delete_ci(env, ('NODE_USE_ENV_PROXY',))
+    return False
+
+
 def is_proxy_reachable(proxy_url: str, timeout: float = 1.0) -> bool:
     """Return True if the host:port in proxy_url accepts a TCP connection."""
     if not proxy_url:
@@ -207,19 +296,29 @@ def is_proxy_reachable(proxy_url: str, timeout: float = 1.0) -> bool:
 
 
 def _build_url_opener(env: dict[str, str] | None = None) -> urllib.request.OpenerDirector:
+    source = env if env is not None else dict(os.environ)
+    if _env_get_ci(source, 'no_proxy').strip() == '*':
+        return urllib.request.build_opener(urllib.request.ProxyHandler({}))
     proxies: dict[str, str] = {}
-    source = env if env is not None else os.environ
     for scheme in ('http', 'https'):
-        val = source.get(f'{scheme}_proxy') or source.get(f'{scheme.upper()}_PROXY')
+        val = _env_get_ci(source, f'{scheme}_proxy')
         if val:
             proxies[scheme] = val
-    return urllib.request.build_opener(urllib.request.ProxyHandler(proxies))
+    # Pass None (not {}) when env has no proxy vars so urllib falls back to OS system proxy settings.
+    return urllib.request.build_opener(urllib.request.ProxyHandler(proxies or None))
 
 
 def _should_retry_http_error(exc: BaseException) -> bool:
     if isinstance(exc, urllib.error.HTTPError):
         return exc.code >= 500 or exc.code == 429
-    return isinstance(exc, (urllib.error.URLError, TimeoutError, ConnectionError))
+    if isinstance(exc, ssl.SSLCertVerificationError):
+        return False
+    if isinstance(exc, urllib.error.URLError):
+        return not isinstance(exc.reason, ssl.SSLCertVerificationError)
+    return isinstance(
+        exc,
+        (TimeoutError, ConnectionError, ssl.SSLError, http.client.IncompleteRead, http.client.RemoteDisconnected),
+    )
 
 
 def http_get_bytes(
@@ -241,7 +340,7 @@ def http_get_bytes(
         try:
             with opener.open(req, timeout=timeout) as resp:
                 return resp.read()
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+        except _HTTP_RETRYABLE_EXCEPTIONS as exc:
             if attempt >= attempts or not _should_retry_http_error(exc):
                 raise
             time.sleep(float(attempt))
@@ -283,7 +382,7 @@ def http_download(
         try:
             with opener.open(req, timeout=timeout) as resp, dest.open('wb') as out:
                 shutil.copyfileobj(resp, out)
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+        except _HTTP_RETRYABLE_EXCEPTIONS as exc:
             if attempt >= attempts or not _should_retry_http_error(exc):
                 raise
             time.sleep(float(attempt))
@@ -311,7 +410,7 @@ def http_head_final_url(
         try:
             with opener.open(req, timeout=timeout) as resp:
                 return resp.geturl()
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+        except _HTTP_RETRYABLE_EXCEPTIONS as exc:
             if attempt >= attempts or not _should_retry_http_error(exc):
                 raise
             time.sleep(float(attempt))

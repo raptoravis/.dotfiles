@@ -13,6 +13,7 @@ from .desktop_apps import restore_apps, scan_apps
 from .platform_linux import run_linux_install
 from .platform_mac import run_mac_install
 from .platform_windows import run_windows_install
+from .shell import configure_session_proxy_env
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -125,6 +126,10 @@ def main(argv: list[str] | None = None, *, repo_root: Path | None = None) -> int
             return 1
 
     proxy_url = 'http://127.0.0.1:7890' if args.proxy_url is None else args.proxy_url
+    if not args.uninstall_agents and not args.scan_desktop_apps:
+        configure_session_proxy_env(
+            env, proxy_url, explicit=args.proxy_url is not None, is_windows=plat.is_windows
+        )
     skip_xcode = args.skip_xcode or env.get('SKIP_XCODE') == '1'
     set_hostname = args.hostname or env.get('SET_HOSTNAME', '')
 

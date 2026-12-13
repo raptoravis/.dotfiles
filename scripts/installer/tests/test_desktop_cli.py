@@ -19,6 +19,7 @@ def desktop_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, 
     calls = []
     monkeypatch.setattr(cli, 'os', SimpleNamespace(name='nt', environ={}))
     monkeypatch.setattr(cli, 'detect_platform', lambda **kwargs: PlatformInfo(os_name='windows', arch='x64'))
+    monkeypatch.setattr(cli, 'configure_session_proxy_env', lambda *args, **kwargs: False)
 
     def bootstrap(ctx: InstallContext) -> int:
         calls.append('bootstrap')
@@ -117,6 +118,7 @@ def test_mac_and_linux_support_init_desktop_restore(
     calls: list[str] = []
     monkeypatch.setattr(cli, 'os', SimpleNamespace(name='posix', environ={}))
     monkeypatch.setattr(cli, 'detect_platform', lambda **kwargs: PlatformInfo(os_name=os_name, arch='arm64'))
+    monkeypatch.setattr(cli, 'configure_session_proxy_env', lambda *args, **kwargs: False)
     monkeypatch.setattr(cli, 'run_mac_install', lambda ctx: (calls.append('bootstrap'), 0)[1])
     monkeypatch.setattr(cli, 'run_linux_install', lambda ctx: (calls.append('bootstrap'), 0)[1])
     monkeypatch.setattr(
