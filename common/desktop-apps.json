@@ -1174,6 +1174,152 @@
           }
         }
       }
+    },
+    {
+      "id": "geek",
+      "name": "Geek Uninstaller",
+      "display_name_pattern": "Geek\\ Uninstaller(?: \\d.*)?",
+      "homepage": "https://geekuninstaller.com/",
+      "source_evidence": "Scoop extras/geekuninstaller and winget GeekUninstaller.GeekUninstaller",
+      "architectures": [
+        "x64",
+        "arm64"
+      ],
+      "installer_args": [],
+      "notes": "Prefers Scoop (extras/geekuninstaller) or winget (GeekUninstaller.GeekUninstaller).",
+      "package_managers": {
+        "scoop": "extras/geekuninstaller",
+        "winget": "GeekUninstaller.GeekUninstaller"
+      }
+    },
+    {
+      "id": "wetype",
+      "name": "微信输入法 (WeType)",
+      "display_name_pattern": "(?:微信输入法|WeType)(?: \\d.*)?",
+      "homepage": "https://z.weixin.qq.com/",
+      "source_evidence": "Windows winget Tencent.WeType; macOS Homebrew cask wetype",
+      "architectures": [
+        "x64",
+        "arm64"
+      ],
+      "installer_args": [],
+      "notes": "Installed via winget (Tencent.WeType) on Windows and Homebrew cask (wetype) on macOS.",
+      "package_managers": {
+        "winget": "Tencent.WeType"
+      },
+      "mac": {
+        "brew_cask": "wetype"
+      }
+    },
+    {
+      "id": "qq",
+      "name": "QQ",
+      "display_name_pattern": "(?:腾讯)?QQ(?: \\d.*)?",
+      "homepage": "https://im.qq.com/",
+      "source_evidence": "Windows winget Tencent.QQ.NT; macOS Homebrew cask qq",
+      "architectures": [
+        "x64",
+        "arm64"
+      ],
+      "installer_args": [],
+      "notes": "Installed via official winget package (Tencent.QQ.NT) on Windows and Homebrew cask (qq) on macOS.",
+      "package_managers": {
+        "winget": "Tencent.QQ.NT"
+      },
+      "mac": {
+        "app_names": [
+          "QQ.app"
+        ],
+        "brew_cask": "qq"
+      }
+    },
+    {
+      "id": "wechat",
+      "name": "微信 (WeChat)",
+      "display_name_pattern": "(?:微信|WeChat)(?: \\d.*)?",
+      "homepage": "https://weixin.qq.com/",
+      "source_evidence": "Windows winget Tencent.WeChat.Universal; macOS Homebrew cask wechat",
+      "architectures": [
+        "x64",
+        "arm64"
+      ],
+      "installer_args": [],
+      "notes": "Installed via official winget package (Tencent.WeChat.Universal) on Windows and Homebrew cask (wechat) on macOS.",
+      "package_managers": {
+        "winget": "Tencent.WeChat.Universal"
+      },
+      "mac": {
+        "app_names": [
+          "WeChat.app"
+        ],
+        "brew_cask": "wechat"
+      }
+    },
+    {
+      "id": "weiyun-sync",
+      "name": "微云同步助手",
+      "display_name_pattern": "(?:微云同步助手|WeiyunSync)(?: \\d.*)?",
+      "homepage": "https://www.weiyun.com/download.html",
+      "source_evidence": "Windows winget Tencent.WeiyunSync",
+      "architectures": [
+        "x64",
+        "arm64"
+      ],
+      "installer_args": [],
+      "notes": "Installed via winget (Tencent.WeiyunSync).",
+      "package_managers": {
+        "winget": "Tencent.WeiyunSync"
+      }
+    },
+    {
+      "id": "notepadplusplus",
+      "name": "Notepad++",
+      "display_name_pattern": "Notepad\\+\\+(?: \\([^)]+\\))?(?: \\d.*)?",
+      "homepage": "https://notepad-plus-plus.org/",
+      "repository": "notepad-plus-plus/notepad-plus-plus",
+      "source_evidence": "Scoop extras/notepadplusplus and winget Notepad++.Notepad++",
+      "architectures": [
+        "x64",
+        "arm64"
+      ],
+      "installer_args": [],
+      "notes": "Prefers Scoop (extras/notepadplusplus) or winget (Notepad++.Notepad++).",
+      "package_managers": {
+        "scoop": "extras/notepadplusplus",
+        "winget": "Notepad++.Notepad++"
+      }
+    },
+    {
+      "id": "ima",
+      "name": "ima",
+      "display_name_pattern": "ima(?:\\.copilot)?(?: \\d.*)?",
+      "homepage": "https://ima.qq.com/",
+      "source_evidence": "Windows winget Tencent.ima-copilot",
+      "architectures": [
+        "x64",
+        "arm64"
+      ],
+      "installer_args": [],
+      "notes": "Installed via winget (Tencent.ima-copilot).",
+      "package_managers": {
+        "winget": "Tencent.ima-copilot"
+      }
+    },
+    {
+      "id": "dida",
+      "name": "滴答清单",
+      "display_name_pattern": "(?:滴答清单|Dida)(?: v?\\d.*)?",
+      "homepage": "https://www.dida365.com/",
+      "source_evidence": "Windows winget Appest.Dida",
+      "architectures": [
+        "x64",
+        "arm64"
+      ],
+      "installer_args": [],
+      "notes": "Installed via winget (Appest.Dida).",
+      "package_managers": {
+        "winget": "Appest.Dida"
+      }
     }
   ]
 }

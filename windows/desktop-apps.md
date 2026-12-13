@@ -1,7 +1,7 @@
 # 跨平台桌面软件清单与换机恢复（Windows / macOS / Linux）
 
 2026-12-10 扫描本机 195 条 Windows 注册表安装记录，结合安装目录的 Electron 更新配置、Winc 的 NOTICE
-和 GitHub Releases 核对来源，整理并扩充至 20 个桌面/工具项目，统一存放于 `../common/desktop-apps.json`，
+和 GitHub Releases 核对来源，整理并扩充至 28 个桌面/工具项目，统一存放于 `../common/desktop-apps.json`，
 现已支持 **Windows**、**macOS** 和 **Linux** 换机恢复。
 这是补充清单；基础工具链、AI CLI 等仍由各平台默认安装流程管理。
 
@@ -70,8 +70,16 @@ Microsoft Coreutils 已从普通 winget 列表移至本清单；原来的 cargo 
 | `redis` | winget `Redis.Redis` | Brew `redis` | `apt` `redis-server` | [microsoftarchive/redis](https://github.com/microsoftarchive/redis) |
 | `sqlcmd` | Scoop `main/go-sqlcmd` → winget `Microsoft.Sqlcmd` | Brew `sqlcmd` → `.tar.bz2` | Brew `sqlcmd` → `.tar.bz2` | [microsoft/go-sqlcmd](https://github.com/microsoft/go-sqlcmd) |
 | `rustyfiles` | Scoop `rustyfiles/rustyfiles`（官方 bucket） | `.dmg` (arm64/x64) | — | [gelenmedya/rustyfiles](https://github.com/gelenmedya/rustyfiles) |
+| `geek` | Scoop `extras/geekuninstaller` → winget `GeekUninstaller.GeekUninstaller` | — | — | [geekuninstaller.com](https://geekuninstaller.com/) |
+| `wetype` | winget `Tencent.WeType` | Brew cask `wetype` | — | [z.weixin.qq.com](https://z.weixin.qq.com/) |
+| `qq` | winget `Tencent.QQ.NT` | Brew cask `qq` | — | [im.qq.com](https://im.qq.com/) |
+| `wechat` | winget `Tencent.WeChat.Universal` | Brew cask `wechat` | — | [weixin.qq.com](https://weixin.qq.com/) |
+| `weiyun-sync` | winget `Tencent.WeiyunSync` | — | — | [weiyun.com](https://www.weiyun.com/download.html) |
+| `notepadplusplus` | Scoop `extras/notepadplusplus` → winget `Notepad++.Notepad++` | — | — | [notepad-plus-plus/notepad-plus-plus](https://github.com/notepad-plus-plus/notepad-plus-plus) |
+| `ima` | winget `Tencent.ima-copilot` | — | — | [ima.qq.com](https://ima.qq.com/) |
+| `dida` | winget `Appest.Dida` | — | — | [dida365.com](https://www.dida365.com/) |
 
-覆盖统计：Windows 20 项（17 项走 Scoop/winget），macOS 18 项（13 项走 Homebrew），Linux 16 项。`--download-only` 用于预先缓存当前平台已核实的兜底 GitHub 安装包。
+覆盖统计：Windows 28 项（25 项走 Scoop/winget），macOS 21 项（16 项走 Homebrew），Linux 16 项。`--download-only` 用于预先缓存当前平台已核实的兜底 GitHub 安装包。
 
 每个配方记录安装记录匹配规则、来源证据、架构、release tag、精确下载地址、安装参数和 GitHub
 提供的 SHA-256；旧 Redis release 未提供 digest，使用 Microsoft winget 官方清单中的 SHA-256。
@@ -82,7 +90,7 @@ DS Bot 下载地址已随上游重定向到 `Fei-Craft/DS-Bot`。
 
 - `desktop-apps.inventory.json`：Windows 扫描快照，包含实际版本、发布者、官网、GitHub 来源及是否已有恢复配方。
 - `desktop-apps.audit.json`：Windows 逐项来源复核证据，记录本机程序版本、发布者、可迁移路径、文件哈希及来源对应依据。
-- `../common/desktop-apps.json`：跨平台（Windows / macOS / Linux）20 份安装配方。此文件不包含账户或令牌。
+- `../common/desktop-apps.json`：跨平台（Windows / macOS / Linux）28 份安装配方。此文件不包含账户或令牌。
 - `../scripts/installer/desktop_apps.py`：Windows 注册表扫描与跨平台桌面软件恢复实现。
 
 添加或更新软件时，在 GitHub Releases 确认对应架构的安装包，将精确 URL、版本、文件名和

@@ -175,7 +175,9 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
     catalog = desktop_apps.load_catalog(Path(__file__).resolve().parents[3])
     assert len({app['id'] for app in catalog}) == len(catalog)
     for app in catalog:
-        desktop_apps.validate_release(app['release'])
+        assert app.get('release') or app.get('package_managers')
+        if 'release' in app:
+            desktop_apps.validate_release(app['release'])
         if 'package_managers' in app:
             desktop_apps.validate_package_managers(app['package_managers'])
         if 'mac' in app:
@@ -183,7 +185,9 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
         if 'linux' in app:
             desktop_apps.validate_linux_spec(app['linux'])
         assert isinstance(app['installer_args'], list)
-    assert {app['id'] for app in catalog if app['release']['asset'].endswith('.msi')} == {'redis', 'sqlcmd'}
+    assert {
+        app['id'] for app in catalog if app.get('release') and app['release']['asset'].endswith('.msi')
+    } == {'redis', 'sqlcmd'}
     scoop_ids = {app['id'] for app in catalog if (app.get('package_managers') or {}).get('scoop')}
     winget_ids = {app['id'] for app in catalog if (app.get('package_managers') or {}).get('winget')}
     mac_ids = {app['id'] for app in catalog if 'mac' in app}
@@ -200,9 +204,40 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
         'coreutils',
         'sqlcmd',
         'rustyfiles',
+        'geek',
+        'notepadplusplus',
     } <= scoop_ids
-    assert {'argus', 'ds-bot', 'antigravity-tools', 'lobehub', 'octop', 'redis'} <= winget_ids
-    assert {'orca', 'winc', 't3code', 'antigravity-tools', 'clash-verge', 'lobehub', 'dbx', 'terax', 'magpie', 'rustyfiles'} <= mac_ids
+    assert {
+        'argus',
+        'ds-bot',
+        'antigravity-tools',
+        'lobehub',
+        'octop',
+        'redis',
+        'geek',
+        'wetype',
+        'qq',
+        'wechat',
+        'weiyun-sync',
+        'notepadplusplus',
+        'ima',
+        'dida',
+    } <= winget_ids
+    assert {
+        'orca',
+        'winc',
+        't3code',
+        'antigravity-tools',
+        'clash-verge',
+        'lobehub',
+        'dbx',
+        'terax',
+        'magpie',
+        'rustyfiles',
+        'wetype',
+        'qq',
+        'wechat',
+    } <= mac_ids
     assert {'orca', 'multica', 'winc', 't3code', 'clash-verge', 'magpie', 'redis', 'coreutils', 'sqlcmd'} <= linux_ids
 
 
