@@ -1,7 +1,7 @@
 # 跨平台桌面软件清单与换机恢复（Windows / macOS / Linux）
 
 2026-12-10 扫描本机 195 条 Windows 注册表安装记录，结合安装目录的 Electron 更新配置、Winc 的 NOTICE
-和 GitHub Releases 核对来源，整理并扩充至 40 个桌面/工具项目，统一存放于 `../common/desktop-apps.json`，
+和 GitHub Releases 核对来源，整理桌面/工具项目，统一存放于 `../common/desktop-apps.json`，
 现已支持 **Windows**、**macOS** 和 **Linux** 换机恢复。
 这是补充清单；基础工具链、AI CLI 等仍由各平台默认安装流程管理。
 
@@ -23,7 +23,7 @@ python3 install.py --init
 python3 install.py --init --desktop-apps-only
 
 # 只恢复指定项目；--app 可以重复
-python3 install.py --init --desktop-apps-only --app orca --app rustyfiles
+python3 install.py --init --desktop-apps-only --app orca --app multica --app girru
 
 # 预先下载当前平台已核实的兜底安装包，不运行安装程序
 python3 install.py --desktop-apps-only --download-only
@@ -52,6 +52,7 @@ Microsoft Coreutils 已从普通 winget 列表移至本清单；原来的 cargo 
 | --- | --- | --- | --- | --- |
 | `orca` | Scoop `extras/orca-ide` → winget `StablyAI.Orca` | Brew cask `stablyai/orca/orca` → `.dmg` | `.deb` (x64/arm64) | [stablyai/orca](https://github.com/stablyai/orca) |
 | `multica` | Scoop `extras/multica` → winget `Multica.MulticaDesktop` | `.dmg` (arm64/x64) | `.deb` (x64/arm64) | [multica-ai/multica](https://github.com/multica-ai/multica) |
+| `girru` | GitHub Release NSIS (`1.5.0`, x64) | `.dmg` (arm64/x64) | AppImage (x64 → `~/.local/bin/girru`，需 FUSE 支持) | [Dpro-at/Girru](https://github.com/Dpro-at/Girru/releases/tag/v1.5.0) |
 | `tools3000` | GitHub Release (`1.6.42`) | — | — | [yuan278501381/Tools3000](https://github.com/yuan278501381/Tools3000) |
 | `argus` | winget `Ray-lea.Argus` | — | — | [Ray-lea/Argus](https://github.com/Ray-lea/Argus) |
 | `winc` | Scoop `extras/winc` → winget `DEEIX-AI.Winc` | Brew cask `winc` → `.dmg` | `.deb` (x64/arm64) | [DEEIX-AI/Winc](https://github.com/DEEIX-AI/Winc) |

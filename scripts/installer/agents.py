@@ -105,8 +105,10 @@ def install_npm_clis_and_tools(ctx: InstallContext) -> None:
 
     if cmd_exists('agent-browser', ctx):
         ctx.log('agent-browser: downloading Chromium (one-time)')
-        if not run_cmd(['agent-browser', 'install'], ctx).ok:
-            ctx.warn('  agent-browser install (Chromium) failed')
+        browser_install = run_cmd(['agent-browser', 'install'], ctx)
+        if not browser_install.ok:
+            detail = (browser_install.stderr or browser_install.stdout).strip()
+            ctx.warn(f'  agent-browser install (Chromium) failed (exit {browser_install.returncode}): {detail[-2000:]}')
 
     npm_install_if_missing(ctx, 'puppeteer', ('--ignore-scripts',))
 

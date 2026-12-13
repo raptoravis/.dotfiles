@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import zipfile
 from pathlib import Path
@@ -26,6 +27,45 @@ def _make_ctx(tmp_path: Path, *, os_name: str = 'linux', arch: str = 'x64', is_w
         env={'PATH': ''},
         use_color=False,
     )
+
+
+@pytest.mark.parametrize('valid', [True, False])
+def test_claude_windows_bootstrap_verifies_before_execution(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, valid: bool
+) -> None:
+    """Use the shared downloader and execute only a verified official bootstrap binary."""
+    ctx = _make_ctx(tmp_path, os_name='windows')
+    payload = b'official-bootstrap'
+    commands = []
+    monkeypatch.setattr(native_installers, 'http_get_text', lambda *a, **k: '2.1.5')
+    monkeypatch.setattr(native_installers, 'http_get_json', lambda *a, **k: {
+        'platforms': {'win32-x64': {
+            'binary': 'claude.exe', 'size': len(payload), 'checksum': hashlib.sha256(payload).hexdigest(),
+        }},
+    })
+
+    def download(url: str, dest: Path, **kwargs: object) -> Path:
+        assert url == 'https://downloads.claude.ai/claude-code-releases/2.1.5/win32-x64/claude.exe'
+        assert kwargs['env'] is ctx.env
+        dest.write_bytes(payload if valid else b'corrupted-binary')
+        return dest
+
+    monkeypatch.setattr(native_installers, 'http_download', download)
+    monkeypatch.setattr(native_installers, 'run_cmd', lambda argv, *a, **k: commands.append(argv) or CmdResult(0))
+    assert native_installers._install_claude_windows(ctx, '2.1.4') is valid
+    if valid:
+        assert commands[0][1:] == ['install', '2.1.4']
+        assert not Path(commands[0][0]).exists()
+    else:
+        assert commands == []
+
+
+def test_grok_tries_mirror_after_invalid_version(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An HTML/error response must not prevent trying the official storage mirror."""
+    ctx = _make_ctx(tmp_path)
+    responses = iter(['<html>unavailable</html>', '1.0.98'])
+    monkeypatch.setattr(native_installers, 'http_get_text', lambda *a, **k: next(responses))
+    assert native_installers._resolve_grok_target(ctx, 'stable') == '1.0.98'
 
 
 def test_go_tool_installer_semver_guards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

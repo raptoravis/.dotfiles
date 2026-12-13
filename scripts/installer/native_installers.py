@@ -29,6 +29,7 @@ from .shell import (
     preferred_powershell,
     prepend_path,
     run_cmd,
+    sha256_file,
     which,
 )
 
@@ -224,6 +225,31 @@ def _fetch_and_validate_claude_manifest(ctx: InstallContext, target: str, platfo
     return True
 
 
+def _install_claude_windows(ctx: InstallContext, target: str) -> bool:
+    """Run the official verified bootstrap binary using the shared download transport."""
+    bootstrap = _resolve_claude_target(ctx, 'latest')
+    if bootstrap is None:
+        return False
+    platform_tag = ctx.platform.native_platform_tag
+    base = f'https://downloads.claude.ai/claude-code-releases/{bootstrap}'
+    try:
+        manifest = http_get_json(f'{base}/manifest.json', timeout=30, env=ctx.env)
+        if not _validate_claude_manifest(manifest, platform_tag):
+            ctx.warn(f'Claude: bootstrap manifest invalid for {platform_tag}')
+            return False
+        entry = manifest['platforms'][platform_tag]
+        with tempfile.TemporaryDirectory(prefix='claude-install-') as tmp:
+            binary = Path(tmp) / 'claude.exe'
+            http_download(f'{base}/{platform_tag}/claude.exe', binary, env=ctx.env)
+            if binary.stat().st_size != int(entry['size']) or sha256_file(binary).lower() != entry['checksum'].lower():
+                ctx.warn('Claude: bootstrap binary checksum or size mismatch')
+                return False
+            return run_cmd([str(binary), 'install', target], ctx, capture=False).ok
+    except (OSError, urllib.error.URLError, json.JSONDecodeError) as exc:
+        ctx.warn(f'Claude: Windows bootstrap failed: {exc}')
+        return False
+
+
 def install_claude_native(ctx: InstallContext, target: str | None = None) -> bool:
     """Install or update Claude Code via official native installer and retire legacy npm/brew copies."""
     platform_tag = ctx.platform.native_platform_tag
@@ -249,7 +275,7 @@ def install_claude_native(ctx: InstallContext, target: str | None = None) -> boo
 
     if needs_install:
         ok = (
-            _run_ps1_url(ctx, 'https://claude.ai/install.ps1', ['-Target', resolved_target], 'claude-install')
+            _install_claude_windows(ctx, resolved_target)
             if ctx.platform.is_windows
             else _run_sh_url(ctx, 'https://claude.ai/install.sh', [resolved_target])
         )
@@ -352,9 +378,11 @@ def _resolve_grok_target(ctx: InstallContext, channel: str) -> str | None:
     for base in ('https://x.ai/cli', 'https://storage.googleapis.com/grok-build-public-artifacts/cli'):
         try:
             text = http_get_text(f'{base}/{channel}', timeout=30, env=ctx.env).strip()
-            if text:
-                return parse_grok_version(text)
-        except (OSError, urllib.error.URLError):
+            if version := parse_grok_version(text):
+                return version
+            ctx.warn(f'Grok: invalid version response from {base}/{channel}')
+        except (OSError, urllib.error.URLError) as exc:
+            ctx.warn(f'Grok: channel request failed for {base}/{channel}: {exc}')
             continue
     return None
 

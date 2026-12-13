@@ -264,6 +264,10 @@ def configure_session_proxy_env(
 
     existing = _env_get_ci(env, 'https_proxy') or _env_get_ci(env, 'http_proxy')
     if existing and existing != proxy_url:
+        # Preserve per-protocol endpoints while enabling Node/global-agent consumers too.
+        env.setdefault('NODE_USE_ENV_PROXY', '1')
+        env.setdefault('GLOBAL_AGENT_HTTP_PROXY', _env_get_ci(env, 'http_proxy') or existing)
+        env.setdefault('GLOBAL_AGENT_HTTPS_PROXY', existing)
         return True
 
     if proxy_url and is_proxy_reachable(proxy_url):
@@ -321,6 +325,53 @@ def _should_retry_http_error(exc: BaseException) -> bool:
     )
 
 
+def _curl_proxy_args(source: dict[str, str], url: str) -> list[str]:
+    if _env_get_ci(source, 'no_proxy') == '*':
+        return ['--noproxy', '*']
+    scheme = urlparse(url).scheme
+    proxy = _env_get_ci(source, f'{scheme}_proxy') or urllib.request.getproxies().get(scheme, '')
+    args = ['--proxy', proxy] if proxy else []
+    if no_proxy := _env_get_ci(source, 'no_proxy'):
+        args += ['--noproxy', no_proxy]
+    return args
+
+
+def _curl_http(
+    url: str,
+    *,
+    timeout: int,
+    headers: dict[str, str],
+    env: dict[str, str] | None,
+    original_error: BaseException,
+    dest: Path | None = None,
+    head: bool = False,
+) -> bytes:
+    """Use an independent TLS stack after retryable transport failures, retaining certificate checks."""
+    source = dict(env if env is not None else os.environ)
+    curl = shutil.which('curl.exe' if os.name == 'nt' else 'curl', path=get_env_path(source))
+    if not curl or isinstance(original_error, urllib.error.HTTPError) or not _should_retry_http_error(original_error):
+        raise original_error
+    argv = [curl, '--disable', '--fail', '--silent', '--show-error', '--location', '--max-time', str(timeout)]
+    argv += _curl_proxy_args(source, url)
+    for name, value in headers.items():
+        argv += ['--header', f'{name}: {value}']
+    if head:
+        argv += ['--head', '--output', os.devnull, '--write-out', '%{url_effective}']
+    elif dest is not None:
+        argv += ['--output', str(dest)]
+    argv += ['--url', url]
+    try:
+        result = subprocess.run(  # noqa: S603
+            argv, env=source, capture_output=True, timeout=timeout + 5, check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise OSError(f'HTTP transport failed: {original_error}; curl fallback failed: {exc}') from exc
+    if result.returncode:
+        detail = result.stderr.decode('utf-8', errors='replace').strip()
+        raise OSError(f'HTTP transport failed: {original_error}; curl fallback failed ({result.returncode}): {detail}')
+    return result.stdout
+
+
 def http_get_bytes(
     url: str,
     *,
@@ -341,8 +392,10 @@ def http_get_bytes(
             with opener.open(req, timeout=timeout) as resp:
                 return resp.read()
         except _HTTP_RETRYABLE_EXCEPTIONS as exc:
-            if attempt >= attempts or not _should_retry_http_error(exc):
+            if not _should_retry_http_error(exc):
                 raise
+            if attempt >= attempts:
+                return _curl_http(url, timeout=timeout, headers=req_headers, env=env, original_error=exc)
             time.sleep(float(attempt))
     raise AssertionError('unreachable')
 
@@ -383,8 +436,11 @@ def http_download(
             with opener.open(req, timeout=timeout) as resp, dest.open('wb') as out:
                 shutil.copyfileobj(resp, out)
         except _HTTP_RETRYABLE_EXCEPTIONS as exc:
-            if attempt >= attempts or not _should_retry_http_error(exc):
+            if not _should_retry_http_error(exc):
                 raise
+            if attempt >= attempts:
+                _curl_http(url, timeout=timeout, headers=req_headers, env=env, original_error=exc, dest=dest)
+                return dest
             time.sleep(float(attempt))
         else:
             return dest
@@ -411,8 +467,12 @@ def http_head_final_url(
             with opener.open(req, timeout=timeout) as resp:
                 return resp.geturl()
         except _HTTP_RETRYABLE_EXCEPTIONS as exc:
-            if attempt >= attempts or not _should_retry_http_error(exc):
+            if not _should_retry_http_error(exc):
                 raise
+            if attempt >= attempts:
+                return _curl_http(
+                    url, timeout=timeout, headers=req_headers, env=env, original_error=exc, head=True
+                ).decode('utf-8').strip()
             time.sleep(float(attempt))
     raise AssertionError('unreachable')
 

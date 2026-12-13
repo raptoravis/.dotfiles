@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import http.client
 import ssl
+import subprocess
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -12,6 +13,68 @@ from typing import Any
 import pytest
 
 from scripts.installer import cli, shell
+
+
+@pytest.mark.parametrize('mode', ['bytes', 'download', 'head'])
+def test_http_falls_back_to_curl_after_tls_retries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    """Keep proxies and verification when retry exhaustion switches TLS transports."""
+    attempts = []
+    commands = []
+    env = {'PATH': 'test-path', 'HTTPS_PROXY': 'http://127.0.0.1:9000', 'NO_PROXY': 'localhost'}
+
+    class FailedOpener:
+        def open(self, *_args: object, **_kwargs: object) -> Any:
+            attempts.append(1)
+            raise urllib.error.URLError(ssl.SSLEOFError(8, 'unexpected EOF'))
+
+    def curl(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess:
+        commands.append(argv)
+        assert kwargs['env'] == env
+        assert argv[argv.index('--proxy') + 1] == env['HTTPS_PROXY']
+        assert '--insecure' not in argv
+        assert '-k' not in argv
+        assert argv[1] == '--disable'
+        if mode == 'download':
+            Path(argv[argv.index('--output') + 1]).write_bytes(b'complete')
+        payload = b'https://example.invalid/final' if mode == 'head' else b'complete'
+        return subprocess.CompletedProcess(argv, 0, payload, b'')
+
+    monkeypatch.setattr(shell, '_build_url_opener', lambda _env=None: FailedOpener())
+    monkeypatch.setattr(shell.time, 'sleep', lambda _s: None)
+    monkeypatch.setattr(shell.shutil, 'which', lambda *_a, **_k: '/curl')
+    monkeypatch.setattr(shell.subprocess, 'run', curl)
+    url = 'https://example.invalid/file'
+    if mode == 'bytes':
+        assert shell.http_get_bytes(url, env=env, retries=2) == b'complete'
+    elif mode == 'download':
+        dest = tmp_path / 'binary'
+        assert shell.http_download(url, dest, env=env, retries=2).read_bytes() == b'complete'
+    else:
+        assert shell.http_head_final_url(url, env=env, retries=2) == 'https://example.invalid/final'
+        assert '--head' in commands[0]
+    assert len(attempts) == 2
+    assert len(commands) == 1
+    assert shell._curl_proxy_args({'NO_PROXY': '*'}, url) == ['--noproxy', '*']
+
+
+def test_curl_fallback_failure_preserves_both_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Report both transports without bypassing certificate failures or HTTP errors."""
+    monkeypatch.setattr(shell.shutil, 'which', lambda *_a, **_k: '/curl')
+    monkeypatch.setattr(
+        shell.subprocess, 'run', lambda *a, **k: subprocess.CompletedProcess(a[0], 60, b'', b'certificate failed')
+    )
+    with pytest.raises(OSError, match=r'unexpected EOF.*curl fallback failed.*certificate failed'):
+        shell._curl_http(
+            'https://example.invalid', timeout=1, headers={}, env={}, original_error=ssl.SSLEOFError(8, 'unexpected EOF')
+        )
+    monkeypatch.setattr(shell.subprocess, 'run', lambda *a, **k: pytest.fail('Must not retry certificate errors'))
+    with pytest.raises(ssl.SSLCertVerificationError):
+        shell._curl_http(
+            'https://example.invalid', timeout=1, headers={}, env={},
+            original_error=ssl.SSLCertVerificationError(1, 'certificate failed'),
+        )
 
 
 def test_build_url_opener_falls_back_to_system_proxy_when_env_unset(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -72,7 +135,10 @@ def test_configure_session_proxy_env_preserves_custom_and_honors_explicit(monkey
 
     custom_env = {'HTTPS_PROXY': 'http://127.0.0.1:10809'}
     assert shell.configure_session_proxy_env(custom_env, 'http://127.0.0.1:7890', explicit=False, is_windows=True)
-    assert custom_env == {'HTTPS_PROXY': 'http://127.0.0.1:10809'}
+    assert custom_env['HTTPS_PROXY'] == 'http://127.0.0.1:10809'
+    assert custom_env['NODE_USE_ENV_PROXY'] == '1'
+    assert custom_env['GLOBAL_AGENT_HTTP_PROXY'] == 'http://127.0.0.1:10809'
+    assert custom_env['GLOBAL_AGENT_HTTPS_PROXY'] == 'http://127.0.0.1:10809'
     assert probed == []
 
     # Explicit non-empty proxy overrides existing values without probing.

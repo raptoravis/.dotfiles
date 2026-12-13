@@ -146,6 +146,60 @@
       }
     },
     {
+      "id": "girru",
+      "name": "Girru",
+      "display_name_pattern": "Girru(?: \\d.*)?",
+      "repository": "Dpro-at/Girru",
+      "source_evidence": "Official v1.5.0 GitHub Release assets and SHA-256 digests; packages/desktop/package.json",
+      "architectures": [
+        "x64"
+      ],
+      "installer_args": [
+        "/S"
+      ],
+      "notes": "Pinned official NSIS installer; macOS uses DMG, Linux x64 installs the AppImage as ~/.local/bin/girru. Linux requires AppImage runtime support (FUSE).",
+      "release": {
+        "version": "1.5.0",
+        "tag": "v1.5.0",
+        "asset": "Girru-1.5.0-win-x64.exe",
+        "url": "https://github.com/Dpro-at/Girru/releases/download/v1.5.0/Girru-1.5.0-win-x64.exe",
+        "sha256": "70c4d9a07f3802ee1329fa64271bef8a86c0410a501e87dde0758e8e2d0e13d4"
+      },
+      "mac": {
+        "app_names": [
+          "Girru.app"
+        ],
+        "releases": {
+          "arm64": {
+            "version": "1.5.0",
+            "tag": "v1.5.0",
+            "asset": "Girru-1.5.0-mac-arm64.dmg",
+            "url": "https://github.com/Dpro-at/Girru/releases/download/v1.5.0/Girru-1.5.0-mac-arm64.dmg",
+            "sha256": "33f1c9c897aa302ba7747a7c914b762018f50be1a9c47bac6c473b5bc59787d1"
+          },
+          "x64": {
+            "version": "1.5.0",
+            "tag": "v1.5.0",
+            "asset": "Girru-1.5.0-mac-x64.dmg",
+            "url": "https://github.com/Dpro-at/Girru/releases/download/v1.5.0/Girru-1.5.0-mac-x64.dmg",
+            "sha256": "3b7e5d9cc7bf6fd5f7fd04073d60d2113710b216efed723496e6cbf06661ad0e"
+          }
+        }
+      },
+      "linux": {
+        "binary": "girru",
+        "releases": {
+          "x64": {
+            "version": "1.5.0",
+            "tag": "v1.5.0",
+            "asset": "Girru-1.5.0-linux-x64.AppImage",
+            "url": "https://github.com/Dpro-at/Girru/releases/download/v1.5.0/Girru-1.5.0-linux-x64.AppImage",
+            "sha256": "eb0397a74a0d4e1e07f200c1af1c9e98fac5c56e9fd3a4afaf9146a24151428c"
+          }
+        }
+      }
+    },
+    {
       "id": "tools3000",
       "name": "Tools3000",
       "display_name_pattern": "Tools3000(?: \\d.*)?",
