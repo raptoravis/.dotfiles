@@ -1279,6 +1279,23 @@
           }
         }
       }
+    },
+    {
+      "id": "powertoys",
+      "name": "Microsoft PowerToys",
+      "display_name_pattern": "(?:Microsoft )?PowerToys(?: \\([^)]+\\))*(?: (?:x64|ARM64|\\d.*))?",
+      "homepage": "https://github.com/microsoft/PowerToys",
+      "repository": "microsoft/PowerToys",
+      "source_evidence": "Windows winget Microsoft.PowerToys",
+      "architectures": [
+        "x64",
+        "arm64"
+      ],
+      "installer_args": [],
+      "notes": "Installed via winget (Microsoft.PowerToys) for native Windows shell integration and auto-updates.",
+      "package_managers": {
+        "winget": "Microsoft.PowerToys"
+      }
     }
   ]
 }

@@ -33,8 +33,8 @@ python3 install.py --desktop-apps-only --download-only
 均先运行各自平台的常规 bootstrap，成功后再安装清单中缺失且支持当前平台与架构的软件。普通 `install.py` 不会触发此清单。
 单独运行 `--desktop-apps-only` 也不能绕过此限制：缺少 `--init` 时返回参数错误。
 `--dry-run` 和 `--download-only` 不执行安装，可以不带 `--init` 使用。
-Microsoft Coreutils 已从普通 winget 列表移至本清单；原来的 cargo coreutils 备用安装也已移除，
-确保日常运行不会通过其他入口安装它。
+Microsoft Coreutils 与 Microsoft PowerToys 已从普通 winget 列表移至本清单；原来的 cargo coreutils 备用安装也已移除，
+确保日常运行不会通过其他入口安装它们。
 `cargo make windows-core-utils` 也改为调用带 `--init` 的同一份 Coreutils 配方。
 `--dry-run`、`--download-only` 和 `--app` 只用于 `--desktop-apps-only`。
 扫描不会修改安装配方；在新机器扫描也不会删除原有配方。
@@ -88,8 +88,9 @@ Microsoft Coreutils 已从普通 winget 列表移至本清单；原来的 cargo 
 | `grok-bot` | winget `xAI.GrokBot` | Brew cask `grok-bot` | — | [x.ai/bot](https://x.ai/bot) |
 | `workbuddy` | winget `Tencent.WorkBuddy` | Brew cask `workbuddy-cn` | — | [workbuddy.cn](https://www.workbuddy.cn/) |
 | `tailremote` | GitHub Release `2.0.0` EXE (x64, `/VERYSILENT`) | `.dmg` (arm64, macOS 13+) | —（Arch 包暂未接入） | [LewisOrton/tailremote](https://github.com/LewisOrton/tailremote/releases/tag/v2.0.0) |
+| `powertoys` | winget `Microsoft.PowerToys` | — | — | [microsoft/PowerToys](https://github.com/microsoft/PowerToys) |
 
-覆盖统计：Windows 38 项（36 项走 Scoop/winget），macOS 27 项（24 项走 Homebrew），Linux 11 项。`--download-only` 用于预先缓存当前平台已核实的兜底 GitHub 安装包。
+覆盖统计：Windows 39 项（37 项走 Scoop/winget），macOS 27 项（24 项走 Homebrew），Linux 11 项。`--download-only` 用于预先缓存当前平台已核实的兜底 GitHub 安装包。
 
 每个配方记录安装记录匹配规则、来源证据、架构、release tag、精确下载地址、安装参数和 GitHub
 提供的 SHA-256；旧 Redis release 未提供 digest，使用 Microsoft winget 官方清单中的 SHA-256。
@@ -99,7 +100,7 @@ Microsoft Coreutils 已从普通 winget 列表移至本清单；原来的 cargo 
 
 - `desktop-apps.inventory.json`：Windows 扫描快照，包含实际版本、发布者、官网、GitHub 来源及是否已有恢复配方。
 - `desktop-apps.audit.json`：Windows 逐项来源复核证据，记录本机程序版本、发布者、可迁移路径、文件哈希及来源对应依据。
-- `../common/desktop-apps.json`：跨平台（Windows / macOS / Linux）40 份安装配方。此文件不包含账户或令牌。
+- `../common/desktop-apps.json`：跨平台（Windows / macOS / Linux）39 份安装配方。此文件不包含账户或令牌。
 - `../scripts/installer/desktop_apps.py`：Windows 注册表扫描与跨平台桌面软件恢复实现。
 
 添加或更新软件时，在 GitHub Releases 确认对应架构的安装包，将精确 URL、版本、文件名和

@@ -69,7 +69,7 @@ _SCOOP_PROC_NAMES: dict[str, tuple[str, ...]] = {
     'windows-terminal': ('WindowsTerminal', 'OpenConsole'),
 }
 
-_WINGET_APPS: tuple[str, ...] = ('Microsoft.PowerToys', 'Tailscale.Tailscale', 'PixPin.PixPin')
+_WINGET_APPS: tuple[str, ...] = ('Tailscale.Tailscale', 'PixPin.PixPin')
 
 _WINDOWS_CARGO_TOOLS: list[tuple[str, str]] = [
     ('dotter', 'dotter'),

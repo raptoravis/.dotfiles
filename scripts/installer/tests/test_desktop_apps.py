@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.installer import desktop_apps
+from scripts.installer import desktop_apps, platform_windows
 from scripts.installer.context import InstallContext, PlatformInfo
 from scripts.installer.shell import CmdResult
 
@@ -238,6 +238,7 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
         'antigravity-ide',
         'grok-bot',
         'workbuddy',
+        'powertoys',
     } <= winget_ids
     assert {
         'orca',
@@ -265,6 +266,18 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
         'multica',
     } <= mac_ids
     assert {'orca', 'multica', 'winc', 'clash-verge', 'magpie', 'redis', 'coreutils', 'sqlcmd', '7zip'} <= linux_ids
+    assert 'Microsoft.PowerToys' not in platform_windows._WINGET_APPS
+    powertoys = next(app for app in catalog if app['id'] == 'powertoys')
+    for display_name in (
+        'PowerToys',
+        'Microsoft PowerToys',
+        'PowerToys (Preview)',
+        'PowerToys (Preview) x64',
+        'PowerToys (Preview) ARM64',
+        'PowerToys 0.102.3290',
+    ):
+        assert desktop_apps.matches_app({'DisplayName': display_name}, powertoys)
+    assert not desktop_apps.matches_app({'DisplayName': 'EverythingPowerToys'}, powertoys)
 
 
 def _write_catalog(ctx: InstallContext, apps: list[dict]) -> None:
