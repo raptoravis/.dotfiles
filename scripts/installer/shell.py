@@ -17,6 +17,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, BinaryIO
@@ -156,6 +157,30 @@ def _resolve_windows_argv(argv: list[str], env: dict[str, str]) -> list[str]:
     return [resolved, *argv[1:]]
 
 
+def _communicate_windows_timed(
+    proc: subprocess.Popen[str], *, input_text: str | None, timeout: int, argv: list[str]
+) -> CmdResult:
+    """Bound execution and pipe draining, including descendants of Windows CLI wrappers."""
+    try:
+        stdout, stderr = proc.communicate(input=input_text, timeout=timeout)
+        return CmdResult(proc.returncode, stdout or '', stderr or '')
+    except subprocess.TimeoutExpired:
+        with suppress(OSError, subprocess.SubprocessError):
+            subprocess.run(  # noqa: S603
+                [shutil.which('taskkill.exe') or 'taskkill.exe', '/PID', str(proc.pid), '/T', '/F'],
+                capture_output=True,
+                timeout=5,
+                check=False,
+            )
+        if proc.poll() is None:
+            proc.kill()
+        try:
+            stdout, stderr = proc.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            stdout, stderr = '', ''
+        return CmdResult(124, stdout or '', f'{stderr or ""}\nCommand timed out after {timeout}s: {argv}')
+
+
 def run_cmd(
     argv: list[str],
     ctx: InstallContext | None = None,
@@ -179,6 +204,22 @@ def run_cmd(
     if not shell:
         _sanitize_powershell_env(effective_argv, run_env, env)
     try:
+        if os.name == 'nt' and timeout is not None:
+            # subprocess.run kills only cmd.exe on timeout, then can wait forever
+            # for npm/CLI descendants that still hold its captured output pipes.
+            proc = subprocess.Popen(  # noqa: S603
+                effective_argv,
+                cwd=str(cwd) if cwd is not None else None,
+                env=run_env,
+                stdin=subprocess.PIPE if input_text is not None else None,
+                stdout=subprocess.PIPE if capture else None,
+                stderr=subprocess.PIPE if capture else None,
+                text=True,
+                encoding='utf-8',
+                errors='replace',
+                shell=shell,
+            )
+            return _communicate_windows_timed(proc, input_text=input_text, timeout=timeout, argv=argv)
         completed = subprocess.run(  # noqa: S603
             effective_argv,
             cwd=str(cwd) if cwd is not None else None,

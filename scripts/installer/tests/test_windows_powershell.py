@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import io
+import os
+import shutil
 import subprocess
+import sys
+import time
 import urllib.error
 from pathlib import Path
 from typing import Any
@@ -28,6 +32,51 @@ def _make_win_ctx(tmp_path: Path, *, env: dict[str, str] | None = None) -> Insta
         env=dict(env) if env is not None else {'PATH': ''},
         use_color=False,
     )
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows process-tree timeout regression')
+def test_run_cmd_timeout_kills_descendants_holding_output(tmp_path: Path) -> None:
+    """A timed command must return and terminate children that inherit its output pipes."""
+    pid_file = tmp_path / 'child.pid'
+    child_script = tmp_path / 'child.py'
+    child_script.write_text('import time\nprint("child started", flush=True)\ntime.sleep(60)\n', encoding='utf-8')
+    parent_script = tmp_path / 'parent.py'
+    parent_script.write_text(
+        'import pathlib, subprocess, sys, time\n'
+        f'child = subprocess.Popen([sys.executable, {str(child_script)!r}])\n'
+        f'pathlib.Path({str(pid_file)!r}).write_text(str(child.pid))\n'
+        'time.sleep(60)\n',
+        encoding='utf-8',
+    )
+    started = time.monotonic()
+    try:
+        result = shell.run_cmd([sys.executable, str(parent_script)], timeout=3)
+        assert time.monotonic() - started < 12
+        assert result.returncode == 124
+        assert 'timed out after 3s' in result.stderr
+        assert 'child started' in result.stdout
+        child_pid = pid_file.read_text()
+        inventory = subprocess.run(  # noqa: S603
+            [shutil.which('tasklist.exe'), '/FI', f'PID eq {child_pid}', '/FO', 'CSV', '/NH'],
+            capture_output=True, text=True, check=False, timeout=5,
+        )
+        assert f'"{child_pid}"' not in inventory.stdout
+    finally:
+        if pid_file.exists():
+            subprocess.run(  # noqa: S603
+                [shutil.which('taskkill.exe'), '/PID', pid_file.read_text(), '/T', '/F'],
+                capture_output=True, check=False, timeout=5,
+            )
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows timed subprocess execution')
+def test_run_cmd_with_timeout_returns_output_and_accepts_input() -> None:
+    """Preserve stdin and captured stdout for successful timed Windows commands."""
+    result = shell.run_cmd(
+        [sys.executable, '-c', 'print(input().upper())'], input_text='hello\n', timeout=5,
+    )
+    assert result.ok
+    assert result.stdout.strip() == 'HELLO'
 
 
 def test_run_cmd_strips_inherited_psmodulepath_for_powershell(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

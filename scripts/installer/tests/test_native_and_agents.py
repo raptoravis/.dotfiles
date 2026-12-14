@@ -29,6 +29,69 @@ def _make_ctx(tmp_path: Path, *, os_name: str = 'linux', arch: str = 'x64', is_w
     )
 
 
+def test_codex_inventory_timeout_preserves_plugins(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Skip plugin mutations and explain the failure when the Codex inventory hangs."""
+    ctx = _make_ctx(tmp_path)
+    calls = []
+    monkeypatch.setattr(agents, 'cmd_exists', lambda *_a, **_k: True)
+
+    def fail_inventory(argv: list[str], *_a: object, **kwargs: object) -> CmdResult:
+        calls.append((argv, kwargs.get('timeout')))
+        return CmdResult(124, '', 'Command timed out after 30s')
+
+    monkeypatch.setattr(agents, 'run_cmd', fail_inventory)
+    agents._install_codex_yunxing(ctx, tmp_path / 'yunxing', True)
+
+    assert calls == [(['codex', 'plugin', 'list', '--marketplace', 'yunxing', '--json'], 30)]
+    output = capsys.readouterr().out
+    assert 'Checking yunxing Codex plugin inventory' in output
+    assert 'Command timed out after 30s' in output
+    assert 'skipping plugin changes' in output
+
+
+@pytest.mark.parametrize('installed_version', ['2.1.0', '2.0.0', None])
+def test_codex_scoped_inventory_still_installs_and_updates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], installed_version: str | None
+) -> None:
+    """Use the local marketplace inventory without bypassing missing or outdated plugin installation."""
+    ctx = _make_ctx(tmp_path)
+    source = tmp_path / 'yunxing'
+    manifest = source / '.codex-plugin' / 'plugin.json'
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text(json.dumps({'name': 'yunxing', 'version': '2.1.0'}), encoding='utf-8')
+    rows = [] if installed_version is None else [
+        {'name': 'yunxing', 'marketplaceName': 'yunxing', 'version': installed_version, 'enabled': True}
+    ]
+    calls = []
+    refresh_states = []
+    monkeypatch.setattr(agents, 'cmd_exists', lambda *_a, **_k: True)
+
+    def run_local(argv: list[str], *_a: object, **_k: object) -> CmdResult:
+        calls.append(argv)
+        if argv == ['codex', 'plugin', 'list', '--marketplace', 'yunxing', '--json']:
+            return CmdResult(0, json.dumps({'installed': rows, 'available': []}))
+        assert argv == ['codex', 'plugin', 'add', 'yunxing@yunxing']
+        return CmdResult(0)
+
+    def refresh(_ctx: InstallContext, state: str) -> bool:
+        refresh_states.append(state)
+        return True
+
+    monkeypatch.setattr(agents, 'run_cmd', run_local)
+    monkeypatch.setattr(agents, '_refresh_codex_marketplace', refresh)
+    agents._install_codex_yunxing(ctx, source, True)
+
+    if installed_version == '2.1.0':
+        assert len(calls) == 1
+        assert refresh_states == []
+        assert 'yunxing Codex plugin already current' in capsys.readouterr().out
+    else:
+        assert refresh_states == ['missing' if installed_version is None else 'stale']
+        assert calls[-1] == ['codex', 'plugin', 'add', 'yunxing@yunxing']
+
+
 @pytest.mark.parametrize('valid', [True, False])
 def test_claude_windows_bootstrap_verifies_before_execution(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, valid: bool

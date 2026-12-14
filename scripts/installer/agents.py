@@ -409,7 +409,14 @@ def _refresh_codex_marketplace(ctx: InstallContext, state: str) -> bool:
 def _install_codex_yunxing(ctx: InstallContext, yunxing_src: Path, yunxing_fresh: bool) -> None:
     if not cmd_exists('codex', ctx):
         return
-    inv_res = run_cmd(['codex', 'plugin', 'list', '--json'], ctx) if yunxing_fresh else None
+    inv_res = None
+    if yunxing_fresh:
+        ctx.log('Checking yunxing Codex plugin inventory (timeout: 30s)')
+        # An unfiltered list initializes/fetches the remote OpenAI catalog. Only
+        # this local marketplace is needed to decide whether yunxing needs updating.
+        inv_res = run_cmd(['codex', 'plugin', 'list', '--marketplace', 'yunxing', '--json'], ctx, timeout=30)
+        if not inv_res.ok:
+            ctx.warn(f'  Codex plugin inventory failed: {inv_res.stderr.strip()}')
     if not yunxing_fresh or inv_res is None or not inv_res.ok:
         ctx.warn('  Codex inventory or fresh yunxing metadata unavailable; skipping plugin changes')
         return
