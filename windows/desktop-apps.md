@@ -23,7 +23,7 @@ python3 install.py --init
 python3 install.py --init --desktop-apps-only
 
 # 只恢复指定项目；--app 可以重复
-python3 install.py --init --desktop-apps-only --app orca --app multica --app girru
+python3 install.py --init --desktop-apps-only --app orca --app multica
 
 # 预先下载当前平台已核实的兜底安装包，不运行安装程序
 python3 install.py --desktop-apps-only --download-only
@@ -52,16 +52,13 @@ Microsoft Coreutils 已从普通 winget 列表移至本清单；原来的 cargo 
 | --- | --- | --- | --- | --- |
 | `orca` | Scoop `extras/orca-ide` → winget `StablyAI.Orca` | Brew cask `stablyai/orca/orca` → `.dmg` | `.deb` (x64/arm64) | [stablyai/orca](https://github.com/stablyai/orca) |
 | `multica` | Scoop `extras/multica` → winget `Multica.MulticaDesktop` | `.dmg` (arm64/x64) | `.deb` (x64/arm64) | [multica-ai/multica](https://github.com/multica-ai/multica) |
-| `girru` | GitHub Release NSIS (`1.5.0`, x64) | `.dmg` (arm64/x64) | AppImage (x64 → `~/.local/bin/girru`，需 FUSE 支持) | [Dpro-at/Girru](https://github.com/Dpro-at/Girru/releases/tag/v1.5.0) |
 | `tools3000` | GitHub Release (`1.6.42`) | — | — | [yuan278501381/Tools3000](https://github.com/yuan278501381/Tools3000) |
 | `argus` | winget `Ray-lea.Argus` | — | — | [Ray-lea/Argus](https://github.com/Ray-lea/Argus) |
 | `winc` | Scoop `extras/winc` → winget `DEEIX-AI.Winc` | Brew cask `winc` → `.dmg` | `.deb` (x64/arm64) | [DEEIX-AI/Winc](https://github.com/DEEIX-AI/Winc) |
-| `openmausbot` | GitHub Release (`0.1.153`) | `.dmg` (arm64/x64) | `.deb` (x64) | [milind-soni/OpenMausBot](https://github.com/milind-soni/OpenMausBot) |
 | `antigravity-tools` | winget `lbjlaq.AntigravityTools` | Brew tap+cask `antigravity-tools` → `.dmg` | `.deb` (x64/arm64) | [lbjlaq/Antigravity-Manager](https://github.com/lbjlaq/Antigravity-Manager) |
 | `clash-verge` | Scoop `extras/clash-verge-rev` → winget `ClashVergeRev.ClashVergeRev` | Brew cask `clash-verge-rev` → `.dmg` | `.deb` (x64/arm64) | [clash-verge-rev/clash-verge-rev](https://github.com/clash-verge-rev/clash-verge-rev) |
 | `picview` | Scoop `extras/picview` → winget `Ruben2776.PicView` | Brew cask `picview` → `.dmg` | — | [Ruben2776/PicView](https://github.com/Ruben2776/PicView) |
 | `dbx` | Scoop `extras/dbx` → winget `t8y2.DBX` | Brew cask `dbx` → `.dmg` | `.deb` (x64/arm64) | [t8y2/dbx](https://github.com/t8y2/dbx) |
-| `terax` | GitHub Release (`0.9.0`) | Brew cask `terax` → `.dmg` | `.deb` (x64) | [crynta/terax-ai](https://github.com/crynta/terax-ai) |
 | `magpie` | Scoop `extras/magpie-ai` | Brew cask `magpie` → `.dmg` | binary (x64/arm64 → `~/.local/bin/magpie`) | [yetone/magpie-releases](https://github.com/yetone/magpie-releases) |
 | `coreutils` | Scoop `main/microsoft-coreutils` → winget `Microsoft.Coreutils` | Brew `uutils-coreutils` | 系统自带 | [microsoft/coreutils](https://github.com/microsoft/coreutils) |
 | `redis` | winget `Redis.Redis` | Brew `redis` | `apt` `redis-server` | [microsoftarchive/redis](https://github.com/microsoftarchive/redis) |
@@ -90,8 +87,9 @@ Microsoft Coreutils 已从普通 winget 列表移至本清单；原来的 cargo 
 | `antigravity-ide` | winget `Google.AntigravityIDE` | Brew cask `antigravity-ide` | — | [antigravity.google](https://antigravity.google/) |
 | `grok-bot` | winget `xAI.GrokBot` | Brew cask `grok-bot` | — | [x.ai/bot](https://x.ai/bot) |
 | `workbuddy` | winget `Tencent.WorkBuddy` | Brew cask `workbuddy-cn` | — | [workbuddy.cn](https://www.workbuddy.cn/) |
+| `tailremote` | GitHub Release `2.0.0` EXE (x64, `/VERYSILENT`) | `.dmg` (arm64, macOS 13+) | —（Arch 包暂未接入） | [LewisOrton/tailremote](https://github.com/LewisOrton/tailremote/releases/tag/v2.0.0) |
 
-覆盖统计：Windows 40 项（36 项走 Scoop/winget），macOS 29 项（25 项走 Homebrew），Linux 14 项。`--download-only` 用于预先缓存当前平台已核实的兜底 GitHub 安装包。
+覆盖统计：Windows 38 项（36 项走 Scoop/winget），macOS 27 项（24 项走 Homebrew），Linux 11 项。`--download-only` 用于预先缓存当前平台已核实的兜底 GitHub 安装包。
 
 每个配方记录安装记录匹配规则、来源证据、架构、release tag、精确下载地址、安装参数和 GitHub
 提供的 SHA-256；旧 Redis release 未提供 digest，使用 Microsoft winget 官方清单中的 SHA-256。

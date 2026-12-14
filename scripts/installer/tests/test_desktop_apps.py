@@ -175,8 +175,8 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
     catalog = desktop_apps.load_catalog(Path(__file__).resolve().parents[3])
     catalog_ids = {app['id'] for app in catalog}
     assert len(catalog_ids) == len(catalog)
-    assert {'orca', 'multica', 'girru'} <= catalog_ids
-    assert {'t3code', 'ds-bot', 'lobehub', 'octop', 'ollama'}.isdisjoint(catalog_ids)
+    assert {'orca', 'multica', 'tailremote'} <= catalog_ids
+    assert {'t3code', 'ds-bot', 'lobehub', 'octop', 'ollama', 'girru', 'openmausbot', 'terax'}.isdisjoint(catalog_ids)
     for app in catalog:
         assert app.get('release') or app.get('package_managers')
         if 'release' in app:
@@ -245,7 +245,6 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
         'antigravity-tools',
         'clash-verge',
         'dbx',
-        'terax',
         'magpie',
         'rustyfiles',
         'wetype',
@@ -262,10 +261,10 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
         'antigravity-ide',
         'grok-bot',
         'workbuddy',
+        'tailremote',
         'multica',
-        'girru',
     } <= mac_ids
-    assert {'orca', 'multica', 'girru', 'winc', 'clash-verge', 'magpie', 'redis', 'coreutils', 'sqlcmd', '7zip'} <= linux_ids
+    assert {'orca', 'multica', 'winc', 'clash-verge', 'magpie', 'redis', 'coreutils', 'sqlcmd', '7zip'} <= linux_ids
 
 
 def _write_catalog(ctx: InstallContext, apps: list[dict]) -> None:

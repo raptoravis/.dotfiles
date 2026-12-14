@@ -146,60 +146,6 @@
       }
     },
     {
-      "id": "girru",
-      "name": "Girru",
-      "display_name_pattern": "Girru(?: \\d.*)?",
-      "repository": "Dpro-at/Girru",
-      "source_evidence": "Official v1.5.0 GitHub Release assets and SHA-256 digests; packages/desktop/package.json",
-      "architectures": [
-        "x64"
-      ],
-      "installer_args": [
-        "/S"
-      ],
-      "notes": "Pinned official NSIS installer; macOS uses DMG, Linux x64 installs the AppImage as ~/.local/bin/girru. Linux requires AppImage runtime support (FUSE).",
-      "release": {
-        "version": "1.5.0",
-        "tag": "v1.5.0",
-        "asset": "Girru-1.5.0-win-x64.exe",
-        "url": "https://github.com/Dpro-at/Girru/releases/download/v1.5.0/Girru-1.5.0-win-x64.exe",
-        "sha256": "70c4d9a07f3802ee1329fa64271bef8a86c0410a501e87dde0758e8e2d0e13d4"
-      },
-      "mac": {
-        "app_names": [
-          "Girru.app"
-        ],
-        "releases": {
-          "arm64": {
-            "version": "1.5.0",
-            "tag": "v1.5.0",
-            "asset": "Girru-1.5.0-mac-arm64.dmg",
-            "url": "https://github.com/Dpro-at/Girru/releases/download/v1.5.0/Girru-1.5.0-mac-arm64.dmg",
-            "sha256": "33f1c9c897aa302ba7747a7c914b762018f50be1a9c47bac6c473b5bc59787d1"
-          },
-          "x64": {
-            "version": "1.5.0",
-            "tag": "v1.5.0",
-            "asset": "Girru-1.5.0-mac-x64.dmg",
-            "url": "https://github.com/Dpro-at/Girru/releases/download/v1.5.0/Girru-1.5.0-mac-x64.dmg",
-            "sha256": "3b7e5d9cc7bf6fd5f7fd04073d60d2113710b216efed723496e6cbf06661ad0e"
-          }
-        }
-      },
-      "linux": {
-        "binary": "girru",
-        "releases": {
-          "x64": {
-            "version": "1.5.0",
-            "tag": "v1.5.0",
-            "asset": "Girru-1.5.0-linux-x64.AppImage",
-            "url": "https://github.com/Dpro-at/Girru/releases/download/v1.5.0/Girru-1.5.0-linux-x64.AppImage",
-            "sha256": "eb0397a74a0d4e1e07f200c1af1c9e98fac5c56e9fd3a4afaf9146a24151428c"
-          }
-        }
-      }
-    },
-    {
       "id": "tools3000",
       "name": "Tools3000",
       "display_name_pattern": "Tools3000(?: \\d.*)?",
@@ -312,63 +258,6 @@
             "asset": "Winc-0.2.991-linux-arm64.deb",
             "url": "https://github.com/DEEIX-AI/Winc/releases/download/v0.2.991/Winc-0.2.991-linux-arm64.deb",
             "sha256": "a5a339e709cda47a1fa5cd91b63fdb96b687771a08560bf9ef5845c5e89fc544"
-          }
-        }
-      }
-    },
-    {
-      "id": "openmausbot",
-      "name": "OpenMausBot",
-      "display_name_pattern": "OpenMausBot(?: \\d.*)?",
-      "repository": "milind-soni/OpenMausBot",
-      "observed_version": "0.1.153",
-      "source_evidence": "registry URLInfoAbout + resources/app-update.yml",
-      "architectures": [
-        "x64"
-      ],
-      "installer_args": [
-        "/S"
-      ],
-      "notes": "Pinned to the locally observed version. UAC may require confirmation.",
-      "release": {
-        "version": "0.1.153",
-        "tag": "v0.1.153",
-        "asset": "OpenMausBot-0.1.153-setup.exe",
-        "url": "https://github.com/milind-soni/OpenMausBot/releases/download/v0.1.153/OpenMausBot-0.1.153-setup.exe",
-        "sha256": "e4f150a08bdb237a5734639925c5c3973bebf935ed70d613ec1268fd8710b9ac"
-      },
-      "mac": {
-        "app_names": [
-          "OpenMausBot.app"
-        ],
-        "releases": {
-          "arm64": {
-            "tag": "v0.1.204",
-            "version": "0.1.204",
-            "asset": "OpenMausBot-0.1.204-arm64.dmg",
-            "url": "https://github.com/milind-soni/OpenMausBot/releases/download/v0.1.204/OpenMausBot-0.1.204-arm64.dmg",
-            "sha256": "6632c03cac3ed6a03fb297f477f346365fbcfb772830d2656b7bfe3d9391146d"
-          },
-          "x64": {
-            "tag": "v0.1.204",
-            "version": "0.1.204",
-            "asset": "OpenMausBot-0.1.204-x64.dmg",
-            "url": "https://github.com/milind-soni/OpenMausBot/releases/download/v0.1.204/OpenMausBot-0.1.204-x64.dmg",
-            "sha256": "445601050095fed240f49a7e7cc085c2bbfd21b1f2c9e4526681a93bacbef46e"
-          }
-        }
-      },
-      "linux": {
-        "deb_packages": [
-          "openmausbot"
-        ],
-        "releases": {
-          "x64": {
-            "tag": "v0.1.204",
-            "version": "0.1.204",
-            "asset": "OpenMausBot-0.1.204-amd64.deb",
-            "url": "https://github.com/milind-soni/OpenMausBot/releases/download/v0.1.204/OpenMausBot-0.1.204-amd64.deb",
-            "sha256": "83b3d50d3cd5f00ecbfd5a84df0d976ce8ed2ee40ea98be7349d4f293889db30"
           }
         }
       }
@@ -631,67 +520,6 @@
             "asset": "DBX_0.6.79_arm64.deb",
             "url": "https://github.com/t8y2/dbx/releases/download/v0.6.79/DBX_0.6.79_arm64.deb",
             "sha256": "94d5ecac0638e61c8d05ae28f6291dd312338b533b9ddcee3a2286baf66d2d95"
-          }
-        }
-      }
-    },
-    {
-      "id": "terax",
-      "name": "Terax",
-      "display_name_pattern": "Terax(?: \\d.*)?",
-      "notes": "Pinned to the locally observed version. UAC may require confirmation.",
-      "repository": "crynta/terax-ai",
-      "observed_version": "0.9.0",
-      "source_evidence": "Registry publisher Crynta and ProductVersion match release; upstream config sets currentUser NSIS",
-      "architectures": [
-        "x64"
-      ],
-      "installer_type": "NSIS",
-      "installer_args": [
-        "/S"
-      ],
-      "installer_evidence_url": "https://github.com/crynta/terax-ai/blob/v0.9.0/src-tauri/tauri.conf.json",
-      "release": {
-        "version": "0.9.0",
-        "tag": "v0.9.0",
-        "asset": "Terax_0.9.0_x64-setup.exe",
-        "url": "https://github.com/crynta/terax-ai/releases/download/v0.9.0/Terax_0.9.0_x64-setup.exe",
-        "sha256": "dfe2768169f309d4d9ee566c74550db2d58842e01ac2a8d48f8ccf5b217d57a5",
-        "sha256_source": "https://github.com/crynta/terax-ai/releases/tag/v0.9.0"
-      },
-      "mac": {
-        "app_names": [
-          "Terax.app"
-        ],
-        "brew_cask": "terax",
-        "releases": {
-          "arm64": {
-            "tag": "v0.9.0",
-            "version": "0.9.0",
-            "asset": "Terax_0.9.0_aarch64.dmg",
-            "url": "https://github.com/crynta/terax-ai/releases/download/v0.9.0/Terax_0.9.0_aarch64.dmg",
-            "sha256": "e87dcaf5b50d6afc7fd42bb024404c06326e7ec5f41c0d0e0be5c3824ba3e25e"
-          },
-          "x64": {
-            "tag": "v0.9.0",
-            "version": "0.9.0",
-            "asset": "Terax_0.9.0_x64.dmg",
-            "url": "https://github.com/crynta/terax-ai/releases/download/v0.9.0/Terax_0.9.0_x64.dmg",
-            "sha256": "3d7bcecebb59ef3b7cadaac41ad1f2fd7ee2c958c7110def05571d63ac26a739"
-          }
-        }
-      },
-      "linux": {
-        "deb_packages": [
-          "terax"
-        ],
-        "releases": {
-          "x64": {
-            "tag": "v0.9.0",
-            "version": "0.9.0",
-            "asset": "Terax_0.9.0_amd64.deb",
-            "url": "https://github.com/crynta/terax-ai/releases/download/v0.9.0/Terax_0.9.0_amd64.deb",
-            "sha256": "7f7f0652bc9e6195d4ffe1ac14c415335a3d2b9e5a936220f18886cd140f7df5"
           }
         }
       }
@@ -1414,6 +1242,42 @@
           "WorkBuddy.app"
         ],
         "brew_cask": "workbuddy-cn"
+      }
+    },
+    {
+      "id": "tailremote",
+      "name": "TailRemote",
+      "display_name_pattern": "TailRemote(?: \\d.*)?",
+      "homepage": "https://tailremote.com/",
+      "repository": "LewisOrton/tailremote",
+      "source_evidence": "Official v2.0.0 GitHub Release asset digests; windows/installer/Installer.cpp and InstallerCore.cpp",
+      "architectures": [
+        "x64"
+      ],
+      "installer_args": [
+        "/VERYSILENT"
+      ],
+      "notes": "Windows 10/11 x64; macOS 13+ Apple Silicon. Windows silent installation starts the tray host and may request UAC. Connect Tailscale or configure LAN/VPN mode separately. Linux Arch packages are not supported by this installer.",
+      "release": {
+        "version": "2.0.0",
+        "tag": "v2.0.0",
+        "asset": "TailRemote-2.0.0-windows-x64-setup.exe",
+        "url": "https://github.com/LewisOrton/tailremote/releases/download/v2.0.0/TailRemote-2.0.0-windows-x64-setup.exe",
+        "sha256": "3bd55de0b35f725b082262633e97b31a75d84c4f5d69fa5fbfd8d7f987a607fb"
+      },
+      "mac": {
+        "app_names": [
+          "TailRemote.app"
+        ],
+        "releases": {
+          "arm64": {
+            "version": "2.0.0",
+            "tag": "v2.0.0",
+            "asset": "TailRemote-2.0.0-arm64.dmg",
+            "url": "https://github.com/LewisOrton/tailremote/releases/download/v2.0.0/TailRemote-2.0.0-arm64.dmg",
+            "sha256": "cf0fb2166c1b3e141313d1581bec9583046c4f2215e5333c5b76e47789adc7a2"
+          }
+        }
       }
     }
   ]
