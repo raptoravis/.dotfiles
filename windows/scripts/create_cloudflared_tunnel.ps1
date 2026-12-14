@@ -91,6 +91,15 @@ if ($ElevationParamsFile) {
 
 $ErrorActionPreference = 'Stop'
 
+# Disable Go post-quantum TLS (X25519MLKEM768) for cloudflared's Go stdlib
+# REST API calls (tunnel list/create/delete/info). Direct connections to
+# api.cloudflare.com can drop the larger ClientHello with EOF.
+if (-not $env:GODEBUG) {
+    $env:GODEBUG = 'tlsmlkem=0'
+} elseif ($env:GODEBUG -notmatch '(^|,)tlsmlkem=') {
+    $env:GODEBUG = "$($env:GODEBUG),tlsmlkem=0"
+}
+
 # ----- presets -----
 $presets = @{
     com  = @{
@@ -121,7 +130,20 @@ function Require-Command($name) {
 }
 
 function Get-TunnelUuid([string]$name) {
-    $line = cloudflared tunnel list 2>$null |
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $output = & cloudflared tunnel list 2>&1
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $prev
+    }
+    if ($code -ne 0) {
+        $detail = ($output | ForEach-Object { $_.ToString() }) -join "`n"
+        throw "cloudflared tunnel list failed (exit $code): $detail"
+    }
+    $line = $output |
+        ForEach-Object { $_.ToString() } |
         Select-String -Pattern "^([0-9a-f-]{36})\s+$([regex]::Escape($name))\s"
     if ($line) { return $line.Matches[0].Groups[1].Value }
     return $null
@@ -243,17 +265,21 @@ if ($Cleanup) {
     }
 
     if ($DeleteRemoteTunnel) {
-        $existing = Get-TunnelUuid $TunnelName
-        if ($existing) {
-            Write-Host "  deleting remote tunnel '$TunnelName' (UUID: $existing)"
-            Invoke-NativeQuiet { cloudflared tunnel delete -f $TunnelName } | Out-Null
-            $oldCreds = Join-Path $cloudflaredDir "$existing.json"
-            if (Test-Path $oldCreds) {
-                Write-Host "  removing local credentials $oldCreds"
-                Remove-Item $oldCreds
+        if (Test-Path (Join-Path $cloudflaredDir 'cert.pem')) {
+            $existing = Get-TunnelUuid $TunnelName
+            if ($existing) {
+                Write-Host "  deleting remote tunnel '$TunnelName' (UUID: $existing)"
+                Invoke-NativeQuiet { cloudflared tunnel delete -f $TunnelName } | Out-Null
+                $oldCreds = Join-Path $cloudflaredDir "$existing.json"
+                if (Test-Path $oldCreds) {
+                    Write-Host "  removing local credentials $oldCreds"
+                    Remove-Item $oldCreds
+                }
+            } else {
+                Write-Host "  remote tunnel '$TunnelName' not found, skipping"
             }
         } else {
-            Write-Host "  remote tunnel '$TunnelName' not found, skipping"
+            Write-Host '  cert.pem not found, skipping remote tunnel deletion'
         }
     }
 

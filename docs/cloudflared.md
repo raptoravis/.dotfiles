@@ -141,16 +141,41 @@ curl -sH 'accept: application/dns-json' \
 因此本次原因是代理分流路径，而非后量子 TLS 不兼容。重启后恢复与重新解析节点域名、
 命中域名直连规则相符；仅重启不能覆盖之后再次使用真实 IP 的情况。
 
-**持久化修复**：在 Clash Verge 的全局扩展脚本 `profiles/Script.js` 中，将下面规则加入已有的
-`customRules`，并确保这些规则插入订阅规则之前：
+**持久化修复**：在 Clash Verge 的全局扩展脚本 `profiles/Script.js` 中：
+
+1. 将进程直连规则加入已有的 `customRules`（并确保插入订阅规则之前）：
 
 ```javascript
 'PROCESS-NAME,cloudflared.exe,DIRECT',
 ```
 
-对应的 Mihomo YAML 规则如下；可保留已有的域名直连规则：
+2. 同时把隧道边缘域名加入 `config.dns['fake-ip-filter']`（避免 Clash 重载时 fake-IP 映射表重置，导致持续运行的 `cloudflared` 服务一直复用已失效的 `198.18.x.x` fake-IP 并持续 `EOF` / `1033`）：
+
+```javascript
+const extraFakeIpFilters = [
+  '+.argotunnel.com',
+  '+.cftunnel.com',
+  '+.cloudflareclient.com',
+];
+if (!config.dns) config.dns = {};
+if (!Array.isArray(config.dns['fake-ip-filter'])) {
+  config.dns['fake-ip-filter'] = [];
+}
+for (const pattern of extraFakeIpFilters) {
+  if (!config.dns['fake-ip-filter'].includes(pattern)) {
+    config.dns['fake-ip-filter'].push(pattern);
+  }
+}
+```
+
+对应的 Mihomo YAML 规则与 DNS 过滤如下；可保留已有的域名直连规则：
 
 ```yaml
+dns:
+  fake-ip-filter:
+    - '+.argotunnel.com'
+    - '+.cftunnel.com'
+    - '+.cloudflareclient.com'
 rules:
   - PROCESS-NAME,cloudflared.exe,DIRECT
   - DOMAIN-SUFFIX,argotunnel.com,DIRECT
@@ -184,6 +209,7 @@ curl.exe -s -o NUL -w 'HTTP %{http_code}\n' http://localhost:37856
 **后量子 TLS 注意事项**：本次使用的 `cloudflared 2026.12.0` 会为 HTTP/2 边缘连接显式设置
 `CurvePreferences`，不能依赖 `GODEBUG=tlsmlkem=0` 覆盖这份曲线列表。安装脚本中现有的
 该环境变量不是本次恢复的依据；测试保留后量子曲线也能成功，勿因此禁用证书校验。
+但 `cloudflared tunnel list` / `create` / `delete` / `info` 调用 `https://api.cloudflare.com` 时走的是 Go 标准库默认 TLS，直连时较大的 `X25519MLKEM768` ClientHello 仍可能被截断返回 `EOF`；`create_cloudflared_tunnel.ps1` 会在脚本进程中自动设置 `GODEBUG=tlsmlkem=0` 规避。
 参见 [该版本的曲线配置实现](https://github.com/cloudflare/cloudflared/blob/2026.12.0/crypto/curves.go)
 及 [Cloudflare Tunnel 排错文档](https://developers.cloudflare.com/tunnel/troubleshooting/)。
 
