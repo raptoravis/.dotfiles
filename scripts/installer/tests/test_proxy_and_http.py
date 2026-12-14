@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import http.client
+import http.server
 import ssl
 import subprocess
+import threading
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -251,3 +253,74 @@ def test_http_retries_midstream_ssl_eof_and_incomplete_read(
     with pytest.raises(urllib.error.URLError):
         shell.http_get_bytes('https://example.invalid/cert', retries=3)
     assert attempts['count'] == 1
+
+
+def test_http_download_parallel_reassembles_ranges_and_falls_back(tmp_path: Path) -> None:
+    """Verify http_download_parallel downloads concurrent 206 ranges accurately and falls back when unsupported."""
+    payload = bytes(range(256)) * 2500  # 640,000 bytes (> 2 x 256 KiB)
+    range_hits: list[str] = []
+
+    class _RangeHandler(http.server.BaseHTTPRequestHandler):
+        def do_HEAD(self) -> None:
+            self.send_response(200)
+            if self.path == '/range.bin':
+                self.send_header('Accept-Ranges', 'bytes')
+            self.send_header('Content-Length', str(len(payload)))
+            self.end_headers()
+
+        def do_GET(self) -> None:
+            rng = self.headers.get('Range')
+            if self.path == '/range.bin' and rng and rng.startswith('bytes='):
+                range_hits.append(rng)
+                start_s, end_s = rng.removeprefix('bytes=').split('-', 1)
+                start, end = int(start_s), int(end_s)
+                chunk = payload[start : end + 1]
+                self.send_response(206)
+                self.send_header('Content-Range', f'bytes {start}-{end}/{len(payload)}')
+                self.send_header('Content-Length', str(len(chunk)))
+                self.end_headers()
+                self.wfile.write(chunk)
+                return
+            self.send_response(200)
+            self.send_header('Content-Length', str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, _fmt: str, *_args: object) -> None:
+            return None
+
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), _RangeHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = server.server_address[1]
+        env = {'NO_PROXY': '*'}
+
+        dest_parallel = tmp_path / 'parallel.bin'
+        shell.http_download_parallel(
+            f'http://127.0.0.1:{port}/range.bin',
+            dest_parallel,
+            env=env,
+            connections=4,
+            chunk_size=262_144,
+            min_size=1024,
+            show_progress=False,
+        )
+        assert dest_parallel.read_bytes() == payload
+        assert len(range_hits) == 3
+
+        # Endpoint without Accept-Ranges falls back seamlessly to single-stream download.
+        dest_fallback = tmp_path / 'single.bin'
+        shell.http_download_parallel(
+            f'http://127.0.0.1:{port}/norange.bin',
+            dest_fallback,
+            env=env,
+            connections=4,
+            chunk_size=262_144,
+            min_size=1024,
+            show_progress=False,
+        )
+        assert dest_fallback.read_bytes() == payload
+    finally:
+        server.shutdown()
+        server.server_close()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import concurrent.futures
 import hashlib
 import http.client
 import json
@@ -11,12 +12,14 @@ import shutil
 import socket
 import ssl
 import subprocess
+import sys
+import threading
 import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 from urllib.parse import urlparse
 
 from .context import InstallContext
@@ -299,6 +302,22 @@ def is_proxy_reachable(proxy_url: str, timeout: float = 1.0) -> bool:
         return False
 
 
+def is_socks5_proxy(proxy_url: str, timeout: float = 1.0) -> bool:
+    """Return True if the proxy at proxy_url completes a no-auth SOCKS5 greeting (e.g. Clash mixed-port)."""
+    if not proxy_url:
+        return False
+    parsed = urlparse(proxy_url if '://' in proxy_url else f'http://{proxy_url}')
+    host = parsed.hostname or '127.0.0.1'
+    port = parsed.port or 7890
+    try:
+        with socket.create_connection((host, port), timeout=timeout) as sock:
+            sock.settimeout(timeout)
+            sock.sendall(b'\x05\x01\x00')
+            return sock.recv(2) == b'\x05\x00'
+    except OSError:
+        return False
+
+
 def _build_url_opener(env: dict[str, str] | None = None) -> urllib.request.OpenerDirector:
     source = env if env is not None else dict(os.environ)
     if _env_get_ci(source, 'no_proxy').strip() == '*':
@@ -445,6 +464,212 @@ def http_download(
         else:
             return dest
     raise AssertionError('unreachable')
+
+
+_PARALLEL_MIN_SIZE = 4 * 1024 * 1024
+_PARALLEL_CHUNK_SIZE = 4 * 1024 * 1024
+_PARALLEL_READ_BLOCK = 262_144
+
+
+def _probe_range_download(
+    opener: urllib.request.OpenerDirector,
+    url: str,
+    req_headers: dict[str, str],
+    timeout: int,
+    min_size: int,
+) -> tuple[str, int] | None:
+    req = urllib.request.Request(url, headers=req_headers, method='HEAD')  # noqa: S310
+    try:
+        with opener.open(req, timeout=min(timeout, 30)) as resp:
+            accept_ranges = (resp.headers.get('Accept-Ranges') or '').lower()
+            raw_len = (resp.headers.get('Content-Length') or '').strip()
+            if accept_ranges != 'bytes' or not raw_len.isdigit():
+                return None
+            total = int(raw_len)
+            if total < min_size:
+                return None
+            return resp.geturl(), total
+    except _HTTP_RETRYABLE_EXCEPTIONS:
+        return None
+
+
+class _DownloadProgress:
+    def __init__(self, total: int, *, enabled: bool) -> None:
+        self._total = total
+        self._enabled = enabled
+        self._done = 0
+        self._start = time.monotonic()
+        self._last_print = 0.0
+        self._last_bucket = -1
+        self._isatty = sys.stdout.isatty()
+        self._printed_tty = False
+
+    def add(self, delta: int) -> None:
+        self._done = max(0, self._done + delta)
+        if not self._enabled:
+            return
+        now = time.monotonic()
+        if self._isatty:
+            if self._done < self._total and now - self._last_print < 0.4:
+                return
+            self._last_print = now
+            self._printed_tty = True
+            print(f'\r{self._line(now)}', end='', flush=True)
+            return
+        bucket = int(self._done * 10 // self._total) if self._total else 10
+        if bucket > self._last_bucket:
+            self._last_bucket = bucket
+            print(self._line(now), flush=True)
+
+    def finish(self) -> None:
+        if self._enabled and self._printed_tty:
+            print(f'\r{self._line(time.monotonic())}', flush=True)
+
+    def _line(self, now: float) -> str:
+        elapsed = max(now - self._start, 0.001)
+        mb = 1024 * 1024
+        pct = min(100, int(self._done * 100 // self._total)) if self._total else 100
+        speed = (self._done / mb) / elapsed
+        return f'  {self._done / mb:.1f} / {self._total / mb:.1f} MB ({pct:3d}%) - {speed:.2f} MB/s'
+
+
+def _stream_range_response(
+    resp: Any,
+    start: int,
+    expected: int,
+    *,
+    out: BinaryIO,
+    write_lock: threading.Lock,
+    progress: _DownloadProgress,
+    written_out: list[int],
+) -> None:
+    status = getattr(resp, 'status', None)
+    if status is None and hasattr(resp, 'getcode'):
+        status = resp.getcode()
+    if status != 206:
+        raise OSError(f'Range request returned HTTP {status} instead of 206')
+    offset = start
+    while block := resp.read(_PARALLEL_READ_BLOCK):
+        with write_lock:
+            out.seek(offset)
+            out.write(block)
+            progress.add(len(block))
+        offset += len(block)
+        written_out[0] += len(block)
+    if written_out[0] != expected:
+        raise http.client.IncompleteRead(b'', expected - written_out[0])
+
+
+def _download_range_chunk(
+    opener: urllib.request.OpenerDirector,
+    primary_url: str,
+    fallback_url: str,
+    start: int,
+    end: int,
+    *,
+    out: BinaryIO,
+    write_lock: threading.Lock,
+    progress: _DownloadProgress,
+    req_headers: dict[str, str],
+    timeout: int,
+    retries: int,
+) -> None:
+    expected = end - start + 1
+    attempts = max(1, retries)
+    for attempt in range(1, attempts + 1):
+        target_url = primary_url if attempt == 1 else fallback_url
+        req = urllib.request.Request(target_url, headers={**req_headers, 'Range': f'bytes={start}-{end}'})  # noqa: S310
+        written_out = [0]
+        try:
+            with opener.open(req, timeout=timeout) as resp:
+                _stream_range_response(
+                    resp,
+                    start,
+                    expected,
+                    out=out,
+                    write_lock=write_lock,
+                    progress=progress,
+                    written_out=written_out,
+                )
+        except _HTTP_RETRYABLE_EXCEPTIONS as exc:
+            if written_out[0]:
+                with write_lock:
+                    progress.add(-written_out[0])
+            if not _should_retry_http_error(exc) or attempt >= attempts:
+                raise
+            time.sleep(float(attempt))
+        else:
+            return
+
+
+def http_download_parallel(
+    url: str,
+    dest: Path,
+    *,
+    timeout: int = 120,
+    headers: dict[str, str] | None = None,
+    env: dict[str, str] | None = None,
+    retries: int = 3,
+    connections: int = 8,
+    chunk_size: int = _PARALLEL_CHUNK_SIZE,
+    min_size: int = _PARALLEL_MIN_SIZE,
+    show_progress: bool = True,
+) -> Path:
+    """Download a large HTTP(S) file using parallel Range requests, falling back to single-stream download."""
+    if connections <= 1:
+        return http_download(url, dest, timeout=timeout, headers=headers, env=env, retries=retries)
+
+    req_headers = {'User-Agent': 'dotfiles-installer'}
+    if headers:
+        req_headers.update(headers)
+    opener = _build_url_opener(env)
+    probed = _probe_range_download(opener, url, req_headers, timeout, min_size)
+    if probed is None:
+        return http_download(url, dest, timeout=timeout, headers=headers, env=env, retries=retries)
+
+    final_url, total = probed
+    step = max(chunk_size, 262_144)
+    ranges = [(pos, min(pos + step - 1, total - 1)) for pos in range(0, total, step)]
+    workers = min(connections, len(ranges))
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    write_lock = threading.Lock()
+    progress = _DownloadProgress(total, enabled=show_progress)
+
+    try:
+        with dest.open('wb') as init_f:
+            init_f.truncate(total)
+        with (
+            dest.open('r+b') as out,
+            concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool,
+        ):
+            futures = [
+                pool.submit(
+                    _download_range_chunk,
+                    opener,
+                    final_url,
+                    url,
+                    start,
+                    end,
+                    out=out,
+                    write_lock=write_lock,
+                    progress=progress,
+                    req_headers=req_headers,
+                    timeout=timeout,
+                    retries=retries,
+                )
+                for start, end in ranges
+            ]
+            for fut in concurrent.futures.as_completed(futures):
+                fut.result()
+        progress.finish()
+    except Exception as exc:
+        dest.unlink(missing_ok=True)
+        if isinstance(exc, ssl.SSLCertVerificationError) or (
+            isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, ssl.SSLCertVerificationError)
+        ):
+            raise
+        return http_download(url, dest, timeout=timeout, headers=headers, env=env, retries=retries)
+    return dest
 
 
 def http_head_final_url(

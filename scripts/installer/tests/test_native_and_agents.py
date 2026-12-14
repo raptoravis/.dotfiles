@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.installer import agents, cli, native_installers
+from scripts.installer import agents, cli, common_steps, native_installers
 from scripts.installer.context import InstallContext, PlatformInfo
 from scripts.installer.shell import CmdResult
 
@@ -271,3 +271,228 @@ def test_cli_dispatch_modes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 
     # Invalid dotfiles dir fails cleanly with exit code 1
     assert cli.main(['--dotfiles-dir', str(tmp_path / 'missing')], repo_root=dotfiles) == 1
+
+
+@pytest.mark.parametrize(
+    ('os_name', 'is_wsl', 'expected_installs'),
+    [
+        ('mac', False, [['uv', 'tool', 'install', 'ruff'], ['uv', 'tool', 'install', 'netwatch-scan']]),
+        ('linux', False, [['uv', 'tool', 'install', 'ruff'], ['uv', 'tool', 'install', 'netwatch-scan']]),
+        ('linux', True, [['uv', 'tool', 'install', 'ruff'], ['uv', 'tool', 'install', 'netwatch-scan']]),
+        ('windows', False, [['uv', 'tool', 'install', 'ruff']]),
+    ],
+)
+def test_install_uv_and_tools_installs_netwatch_on_unix_only(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    os_name: str,
+    is_wsl: bool,
+    expected_installs: list[list[str]],
+) -> None:
+    """Verify netwatch-scan is installed via uv on macOS/Linux/WSL, skipped on Windows, and idempotent."""
+    ctx = _make_ctx(tmp_path, os_name=os_name, is_wsl=is_wsl)
+    (ctx.dotfiles_dir / 'uv-tools.txt').write_text('# tools\nruff\n', encoding='utf-8')
+
+    installs: list[list[str]] = []
+    installed_output = {'stdout': ''}
+
+    def fake_run(argv: list[str], *_args: object, **_kwargs: object) -> CmdResult:
+        if argv == ['uv', 'tool', 'list']:
+            return CmdResult(0, installed_output['stdout'])
+        if argv[:3] == ['uv', 'tool', 'install']:
+            installs.append(argv)
+            return CmdResult(0)
+        return CmdResult(1)
+
+    monkeypatch.setattr(common_steps, 'cmd_exists', lambda name, *_a, **_k: name == 'uv')
+    monkeypatch.setattr(common_steps, 'run_cmd', fake_run)
+
+    common_steps.install_uv_and_tools(ctx)
+    assert installs == expected_installs
+
+    # Idempotent rerun skips already-installed tools (including netwatch-scan)
+    installs.clear()
+    installed_output['stdout'] = 'ruff v0.15.0\n- ruff\nnetwatch-scan v0.1.0\n- netwatch\n'
+    common_steps.install_uv_and_tools(ctx)
+    assert installs == []
+
+
+def test_omp_delta_update_avoids_full_download(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify outdated OMP installs try `omp update` delta patch before downloading the full binary."""
+    ctx = _make_ctx(tmp_path, os_name='windows', arch='x64')
+    exe = ctx.omp_install_dir / 'omp.exe'
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b'old-omp')
+
+    payload_sha = hashlib.sha256(b'new-omp').hexdigest()
+    monkeypatch.setattr(
+        native_installers,
+        'http_get_json',
+        lambda *_a, **_k: {
+            'build': {'version': '19.6.1'},
+            'file': {'name': 'omp-windows-x64.exe', 'sha256': payload_sha},
+            'download': 'https://dl.stencil.so/builds/omp/19.6.1/omp-windows-x64.exe',
+        },
+    )
+
+    state = {'ver': '19.6.0'}
+    calls: list[list[str]] = []
+
+    def fake_run(argv: list[str], *_a: object, **_k: object) -> CmdResult:
+        calls.append(argv)
+        if argv[1:] == ['--version']:
+            return CmdResult(0, f'omp/{state["ver"]}\n')
+        if argv[1:] == ['update']:
+            state['ver'] = '19.6.1'
+            return CmdResult(0)
+        return CmdResult(1)
+
+    monkeypatch.setattr(native_installers, 'run_cmd', fake_run)
+    monkeypatch.setattr(
+        native_installers, 'http_download_parallel', lambda *_a, **_k: pytest.fail('Unexpected full download')
+    )
+    monkeypatch.setattr(native_installers, '_run_ps1_url', lambda *_a, **_k: pytest.fail('Unexpected ps1 fallback'))
+
+    assert native_installers.install_omp_native(ctx) is True
+    assert [str(exe), 'update'] in calls
+
+
+def test_omp_fresh_install_uses_github_mirror_and_verifies_sha256(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify OMP fresh install tries GitHub Release first via parallel download and falls back on mismatch."""
+    ctx = _make_ctx(tmp_path, os_name='windows', arch='x64')
+    good_payload = b'verified-omp-binary-bytes'
+    good_sha = hashlib.sha256(good_payload).hexdigest()
+
+    monkeypatch.setattr(
+        native_installers,
+        'http_get_json',
+        lambda *_a, **_k: {
+            'build': {'version': '19.6.1'},
+            'file': {'name': 'omp-windows-x64.exe', 'sha256': good_sha},
+            'download': 'https://dl.stencil.so/builds/omp/19.6.1/omp-windows-x64.exe',
+        },
+    )
+    monkeypatch.setattr(
+        native_installers, '_fetch_verified_omp_manifest', lambda *_a, **_k: (good_sha, len(good_payload))
+    )
+
+    tried_urls: list[str] = []
+
+    def fake_parallel(url: str, dest: Path, **_kwargs: object) -> Path:
+        tried_urls.append(url)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        # First candidate (GitHub Release) returns corrupted bytes -> must reject and fall back to stencil.so.
+        dest.write_bytes(b'corrupted' if 'github.com' in url else good_payload)
+        return dest
+
+    monkeypatch.setattr(native_installers, 'http_download_parallel', fake_parallel)
+    monkeypatch.setattr(native_installers, 'run_cmd', lambda *_a, **_k: CmdResult(0, 'omp/19.6.1\n'))
+    monkeypatch.setattr(native_installers, '_run_ps1_url', lambda *_a, **_k: pytest.fail('Unexpected ps1 fallback'))
+
+    assert native_installers.install_omp_native(ctx) is True
+    assert tried_urls == [
+        'https://github.com/can1357/oh-my-pi/releases/download/v19.6.1/omp-windows-x64.exe',
+        'https://dl.stencil.so/builds/omp/19.6.1/omp-windows-x64.exe',
+    ]
+    assert (ctx.omp_install_dir / 'omp.exe').read_bytes() == good_payload
+
+
+def test_omp_signed_manifest_parser_rejects_bad_entries() -> None:
+    """Verify OMP manifest parser accepts valid entries and rejects wrong channel/version/duplicates."""
+    sha = 'a' * 64
+    valid = (
+        'product omp\n'
+        'version 19.6.1\n'
+        'channel stable\n'
+        'source can1357/oh-my-pi@deadbeef\n'
+        f'file {sha} 12345 windows-x86_64 omp-windows-x64.exe\n'
+    ).encode('ascii')
+    assert native_installers._parse_omp_signed_manifest(
+        valid, version='19.6.1', target='windows-x86_64', file_name='omp-windows-x64.exe'
+    ) == (sha, 12345)
+    assert (
+        native_installers._parse_omp_signed_manifest(
+            valid, version='19.6.2', target='windows-x86_64', file_name='omp-windows-x64.exe'
+        )
+        is None
+    )
+    dup = valid + f'file {sha} 12345 windows-x86_64 omp-windows-x64.exe\n'.encode('ascii')
+    assert (
+        native_installers._parse_omp_signed_manifest(
+            dup, version='19.6.1', target='windows-x86_64', file_name='omp-windows-x64.exe'
+        )
+        is None
+    )
+
+
+def test_configure_git_global_and_ssh_proxy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify git global defaults enable HTTP/2 + protocol v2, unset legacy slow values, and upgrade SOCKS5h proxy."""
+    ctx = _make_ctx(tmp_path, os_name='linux', is_wsl=True)
+    git_cfg: dict[str, str] = {
+        'http.version': 'HTTP/1.1',
+        'http.postBuffer': '524288000',
+        'core.compression': '0',
+    }
+    git_multi: dict[str, list[str]] = {}
+    gh_status = {'stdout': "  - Token scopes: 'gist', 'read:org', 'repo'\n"}
+
+    def fake_run(argv: list[str], *_a: object, **_k: object) -> CmdResult:
+        if argv == ['gh', 'auth', 'status']:
+            return CmdResult(0, gh_status['stdout'])
+        if argv == ['gh', 'auth', 'setup-git']:
+            return CmdResult(0)
+        if argv[:4] == ['git', 'config', '--global', '--get']:
+            val = git_cfg.get(argv[4])
+            return CmdResult(0, f'{val}\n') if val is not None else CmdResult(1)
+        if argv[:4] == ['git', 'config', '--global', '--get-all']:
+            vals = git_multi.get(argv[4], [])
+            return CmdResult(0, '\n'.join(vals) + '\n') if vals else CmdResult(1)
+        if argv[:4] == ['git', 'config', '--global', '--add']:
+            git_multi.setdefault(argv[4], []).append(argv[5])
+            return CmdResult(0)
+        if argv[:4] == ['git', 'config', '--global', '--unset']:
+            git_cfg.pop(argv[4], None)
+            return CmdResult(0)
+        if argv[:3] == ['git', 'config', '--global'] and len(argv) == 5:
+            git_cfg[argv[3]] = argv[4]
+            return CmdResult(0)
+        return CmdResult(1)
+
+    monkeypatch.setattr(common_steps, 'cmd_exists', lambda name, *_a, **_k: name in {'git', 'gh'})
+    monkeypatch.setattr(common_steps, 'run_cmd', fake_run)
+    monkeypatch.setattr(common_steps, 'is_proxy_reachable', lambda _u: True)
+    monkeypatch.setattr(common_steps, 'is_socks5_proxy', lambda _u: True)
+
+    common_steps.configure_git_global(ctx, probe_proxy=True)
+    assert git_cfg['http.version'] == 'HTTP/2'
+    assert git_cfg['protocol.version'] == '2'
+    assert git_cfg['fetch.parallel'] == '0'
+    assert git_cfg['http.proxy'] == 'socks5h://127.0.0.1:7890'
+    assert git_cfg['https.proxy'] == 'socks5h://127.0.0.1:7890'
+    assert 'core.compression' not in git_cfg
+    assert 'http.postBuffer' not in git_cfg
+    assert git_multi['url.https://github.com/.insteadOf'] == ['git@github.com:', 'ssh://git@github.com/']
+
+    # Idempotent rerun must not duplicate insteadOf entries.
+    common_steps.configure_git_global(ctx, probe_proxy=True)
+    assert git_multi['url.https://github.com/.insteadOf'] == ['git@github.com:', 'ssh://git@github.com/']
+
+    # Without full 'repo' scope, insteadOf is not added.
+    git_multi.clear()
+    gh_status['stdout'] = '  - Token: github_pat_limited\n'
+    common_steps.configure_git_global(ctx, probe_proxy=True)
+    assert 'url.https://github.com/.insteadOf' not in git_multi
+
+    # SSH config gets ControlMaster + conditional SOCKS5 ProxyCommand on Unix, idempotently.
+    common_steps.configure_ssh_github_443(ctx)
+    ssh_cfg = (ctx.home / '.ssh' / 'config').read_text(encoding='utf-8')
+    assert 'Hostname ssh.github.com' in ssh_cfg
+    assert 'ControlMaster auto' in ssh_cfg
+    assert 'Match host github.com,ssh.github.com exec "nc -z -w 1 127.0.0.1 7890 >/dev/null 2>&1"' in ssh_cfg
+    assert 'ProxyCommand nc -X 5 -x 127.0.0.1:7890 %h %p' in ssh_cfg
+
+    # Second run is byte-for-byte idempotent.
+    common_steps.configure_ssh_github_443(ctx)
+    assert (ctx.home / '.ssh' / 'config').read_text(encoding='utf-8') == ssh_cfg

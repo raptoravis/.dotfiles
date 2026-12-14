@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -23,6 +26,8 @@ from .semver import (
 from .shell import (
     cmd_exists,
     http_download,
+    http_download_parallel,
+    http_get_bytes,
     http_get_json,
     http_get_text,
     http_head_final_url,
@@ -39,6 +44,18 @@ _POS_INT_RE = re.compile(r'^[1-9][0-9]*$')
 _OPENCODE_URL_RE = re.compile(r'^https://opencode\.ai/files/bin/(2\.[0-9]+\.[0-9]+)/opencode-windows-(x64|arm64)\.zip$')
 _OPENCODE_VER_PREFIX_RE = re.compile(r'^(?:opencode\s+)?v?')
 _GROK_CHANNELS = frozenset({'stable', 'alpha', 'enterprise'})
+_DEFAULT_OMP_BUILD_URL = 'https://build.stencil.so'
+_OMP_GITHUB_REPO = 'can1357/oh-my-pi'
+_OMP_MANIFEST_CONTEXT = b'stencil.build-manifest.v1\n'
+_SHA256_DER_PREFIX = bytes.fromhex('3031300d060960864801650304020105000420')
+_STENCIL_RELEASE_KEY_MODULUS = (
+    '2TicY6aI2WCeyXRkWzQiGpiMU4R7kFR0bF2oj1zlZaG8zlftHHxmlAuJix+AUsalrkBKrJhmsjI3nr1c9aWbvVhDJsiSh7z9u3BEoiGjgqFOp'
+    '9XwkcCjKeG8MkkoMlWXLEsAk0XqeI3U+7j1CU+0nKabtTHUM1yF/gh2MAOW1p/4Gi1JH+GaB+RR6u0WfxRDxvdNNlgeZ6GW/xGDn/9NeEzFcf'
+    '6ZH40E4NYrlxDsQrxJvX3Q6pwA47MH1k0cbzOMWp5JK/UC6wDDPtZoCgkSKM3+qMdfOJS5J0CoALTRm4caW5iecqPB/CA+aTY+MM9iRGvcWbW'
+    'ndcUZnMr9Ux+1K94E5/tVkTnCsPUwaYHEpB2tsXjfqLldV4XTeEzI1RXt0xf7cgdmDOyvze49ub6QDpC9u9oPwOa+sAeydeYpBuFPC9PL53xMt'
+    'mrsfYCTo0OgJJaDdNxM1tLPf4BPxGoQc6riTAkyoC9llu8ohDNiAp5oZsvM+cAk/3QK/ZsLUD97'
+)
+_STENCIL_RELEASE_KEY_EXPONENT = 'AQAB'
 
 
 def _run_ps1_url(ctx: InstallContext, url: str, extra_args: list[str], prefix: str) -> bool:
@@ -313,19 +330,136 @@ def _omp_platform_target(ctx: InstallContext) -> str | None:
     return None
 
 
-def install_omp_native(ctx: InstallContext) -> bool:
-    """Install or update OMP native binary with pinned release metadata validation."""
-    target = _omp_platform_target(ctx)
-    if not target:
-        ctx.warn('OMP: unsupported architecture; skipping install')
-        return True
+def _verify_stencil_rsa_sha256(manifest: bytes, signature: bytes) -> bool:
+    """Verify RSASSA-PKCS1-v1_5 SHA-256 signature on an OMP build manifest using the pinned release key."""
+    n = int.from_bytes(base64.b64decode(_STENCIL_RELEASE_KEY_MODULUS), 'big')
+    e = int.from_bytes(base64.b64decode(_STENCIL_RELEASE_KEY_EXPONENT), 'big')
+    key_len = (n.bit_length() + 7) // 8
+    if len(signature) != key_len:
+        return False
+    sig_int = int.from_bytes(signature, 'big')
+    if sig_int >= n:
+        return False
+    em = pow(sig_int, e, n).to_bytes(key_len, 'big')
+    digest_info = _SHA256_DER_PREFIX + hashlib.sha256(_OMP_MANIFEST_CONTEXT + manifest).digest()
+    pad_len = key_len - len(digest_info) - 3
+    if pad_len < 8:
+        return False
+    expected = b'\x00\x01' + (b'\xff' * pad_len) + b'\x00' + digest_info
+    return hmac.compare_digest(em, expected)
 
-    base = (ctx.env.get('PI_BUILD_URL') or 'https://build.stencil.so').rstrip('/')
+
+def _parse_omp_signed_manifest(
+    manifest: bytes, *, version: str, target: str, file_name: str, channel: str = 'stable'
+) -> tuple[str, int] | None:
+    try:
+        text = manifest.decode('ascii')
+    except UnicodeDecodeError:
+        return None
+    fields: dict[str, str] = {}
+    matched: tuple[str, int] | None = None
+    for raw_line in text.split('\n'):
+        if not raw_line:
+            continue
+        parts = raw_line.split(' ')
+        key = parts[0]
+        if key in {'product', 'version', 'channel', 'source'}:
+            if key in fields or len(parts) < 2:
+                return None
+            fields[key] = parts[1]
+        elif key == 'file' and len(parts) == 5 and parts[3] == target and parts[4] == file_name:
+            if matched is not None or not _HEX64_RE.match(parts[1]) or not _POS_INT_RE.match(parts[2]):
+                return None
+            matched = (parts[1].lower(), int(parts[2]))
+    if fields.get('product') != 'omp' or fields.get('version') != version:
+        return None
+    if channel and fields.get('channel') != channel:
+        return None
+    return matched
+
+
+def _fetch_verified_omp_manifest(
+    ctx: InstallContext, *, base: str, version: str, target: str, file_name: str
+) -> tuple[str, int] | None:
+    manifest_base = f'{base}/web/omp/{version}'
+    try:
+        manifest = http_get_bytes(f'{manifest_base}/omp-build-manifest.txt', timeout=30, env=ctx.env)
+        signature = http_get_bytes(f'{manifest_base}/omp-build-manifest.txt.sig', timeout=30, env=ctx.env)
+    except (OSError, urllib.error.URLError) as exc:
+        ctx.warn(f'OMP: signed manifest fetch failed: {exc}')
+        return None
+    if len(manifest) > 65536 or len(signature) > 1024 or not _verify_stencil_rsa_sha256(manifest, signature):
+        ctx.warn('OMP: signed manifest verification failed')
+        return None
+    return _parse_omp_signed_manifest(manifest, version=version, target=target, file_name=file_name)
+
+
+def _try_omp_delta_update(ctx: InstallContext, exe: Path, installed: str, version: str) -> bool:
+    ctx.log(f'  Updating OMP {installed} -> {version} via delta update (`omp update`)')
+    if not run_cmd([str(exe), 'update'], ctx, capture=False).ok:
+        return False
+    ver_res = run_cmd([str(exe), '--version'], ctx)
+    updated = parse_native_version(ver_res.stdout.strip()) if ver_res.ok else None
+    ordering = compare_versions(updated, version) if updated else None
+    if updated and ordering is not None and ordering >= 0:
+        ctx.log(f'  OMP updated to {updated}')
+        return True
+    return False
+
+
+def _download_and_install_omp_binary(
+    ctx: InstallContext,
+    *,
+    exe: Path,
+    version: str,
+    file_name: str,
+    base: str,
+    official_download: str,
+    expected_sha256: str,
+    expected_size: int,
+) -> bool:
+    candidates: list[tuple[str, str]] = []
+    if base == _DEFAULT_OMP_BUILD_URL:
+        candidates.append((
+            'GitHub Release',
+            f'https://github.com/{_OMP_GITHUB_REPO}/releases/download/v{version}/{file_name}',
+        ))
+    candidates.append(('stencil.so', official_download))
+
+    ctx.omp_install_dir.mkdir(parents=True, exist_ok=True)
+    tmp_name = '.omp.download.exe' if ctx.platform.is_windows else '.omp.download'
+    tmp_path = ctx.omp_install_dir / tmp_name
+    try:
+        for label, url in candidates:
+            ctx.log(f'  Downloading OMP {version} ({file_name}) from {label} (parallel)')
+            try:
+                http_download_parallel(url, tmp_path, timeout=300, env=ctx.env, connections=8)
+                if tmp_path.stat().st_size != expected_size or sha256_file(tmp_path).lower() != expected_sha256:
+                    ctx.warn(f'  OMP: checksum or size mismatch from {label}; trying next source')
+                    tmp_path.unlink(missing_ok=True)
+                    continue
+                if not ctx.platform.is_windows:
+                    tmp_path.chmod(0o755)
+                tmp_path.replace(exe)
+                prepend_path(ctx, ctx.omp_install_dir)
+                if run_cmd([str(exe), '--version'], ctx).ok:
+                    ctx.log(f'  Installed OMP {version} to {exe}')
+                    return True
+                ctx.warn('  OMP: installed binary validation failed')
+            except (OSError, urllib.error.URLError) as exc:
+                ctx.warn(f'  OMP: download from {label} failed: {exc}')
+                tmp_path.unlink(missing_ok=True)
+    finally:
+        tmp_path.unlink(missing_ok=True)
+    return False
+
+
+def _fetch_omp_release_meta(ctx: InstallContext, base: str, target: str) -> tuple[str, str, str, str] | None:
     try:
         meta = http_get_json(f'{base}/api/products/omp/latest/{target}?channel=stable', timeout=30, env=ctx.env)
     except (OSError, urllib.error.URLError, json.JSONDecodeError) as exc:
         ctx.warn(f'OMP: metadata unavailable or invalid; skipping install: {exc}')
-        return True
+        return None
 
     build = meta.get('build') if isinstance(meta, dict) else None
     file_info = meta.get('file') if isinstance(meta, dict) else None
@@ -343,18 +477,56 @@ def install_omp_native(ctx: InstallContext) -> bool:
         or not download.startswith('https://')
     ):
         ctx.warn('OMP: metadata validation failed; skipping install')
+        return None
+    return version, sha256, file_name, download
+
+
+def _check_existing_omp(ctx: InstallContext, exe: Path, version: str) -> bool:
+    """Return True when OMP is already up to date, unknown (preserve), or delta-updated."""
+    if not (exe.exists() or exe.is_symlink()):
+        return False
+    ver_res = run_cmd([str(exe), '--version'], ctx)
+    installed = parse_native_version(ver_res.stdout.strip()) if ver_res.ok else None
+    if not installed:
+        ctx.warn('OMP: installed version unknown; skipping install')
+        return True
+    ordering = compare_versions(installed, version)
+    if ordering is not None and ordering >= 0:
+        ctx.log(f'  OMP {installed} already installed; skipping download')
+        return True
+    return _try_omp_delta_update(ctx, exe, installed, version)
+
+
+def install_omp_native(ctx: InstallContext) -> bool:
+    """Install or update OMP native binary with delta update, signed manifest check, and parallel download."""
+    target = _omp_platform_target(ctx)
+    if not target:
+        ctx.warn('OMP: unsupported architecture; skipping install')
         return True
 
+    base = (ctx.env.get('PI_BUILD_URL') or _DEFAULT_OMP_BUILD_URL).rstrip('/')
+    release = _fetch_omp_release_meta(ctx, base, target)
+    if release is None:
+        return True
+    version, sha256, file_name, download = release
+
     exe = ctx.omp_install_dir / ('omp.exe' if ctx.platform.is_windows else 'omp')
-    if exe.exists() or exe.is_symlink():
-        ver_res = run_cmd([str(exe), '--version'], ctx)
-        installed = parse_native_version(ver_res.stdout.strip()) if ver_res.ok else None
-        if not installed:
-            ctx.warn('OMP: installed version unknown; skipping install')
-            return True
-        ordering = compare_versions(installed, version)
-        if ordering is not None and ordering >= 0:
-            ctx.log(f'  OMP {installed} already installed; skipping download')
+    if _check_existing_omp(ctx, exe, version):
+        return True
+
+    verified = _fetch_verified_omp_manifest(ctx, base=base, version=version, target=target, file_name=file_name)
+    if verified is not None and verified[0] == sha256.lower():
+        signed_sha256, signed_size = verified
+        if _download_and_install_omp_binary(
+            ctx,
+            exe=exe,
+            version=version,
+            file_name=file_name,
+            base=base,
+            official_download=download,
+            expected_sha256=signed_sha256,
+            expected_size=signed_size,
+        ):
             return True
 
     if ctx.platform.is_windows:
