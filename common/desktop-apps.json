@@ -1329,29 +1329,6 @@
       }
     },
     {
-      "id": "ollama",
-      "name": "Ollama",
-      "display_name_pattern": "Ollama(?: version)?(?: \\d.*)?",
-      "homepage": "https://ollama.com/",
-      "repository": "ollama/ollama",
-      "source_evidence": "Windows winget Ollama.Ollama; macOS Homebrew cask ollama-app",
-      "architectures": [
-        "x64",
-        "arm64"
-      ],
-      "installer_args": [],
-      "notes": "Installed via winget (Ollama.Ollama) on Windows and Homebrew cask (ollama-app) on macOS.",
-      "package_managers": {
-        "winget": "Ollama.Ollama"
-      },
-      "mac": {
-        "app_names": [
-          "Ollama.app"
-        ],
-        "brew_cask": "ollama-app"
-      }
-    },
-    {
       "id": "antigravity",
       "name": "Antigravity",
       "display_name_pattern": "Antigravity(?: \\d.*)?",

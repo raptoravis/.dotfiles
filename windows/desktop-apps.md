@@ -86,13 +86,12 @@ Microsoft Coreutils 已从普通 winget 列表移至本清单；原来的 cargo 
 | `uu-remote` | winget `NetEase.UURemote` | Brew cask `uuremote` | — | [gv.163.com](https://gv.163.com/) |
 | `chatgpt` | winget `OpenAI.ChatGPT` | Brew cask `chatgpt` | — | [openai.com/chatgpt](https://openai.com/chatgpt/download/) |
 | `claude-desktop` | winget `Anthropic.Claude` | Brew cask `claude` | — | [claude.ai/download](https://claude.ai/download) |
-| `ollama` | winget `Ollama.Ollama` | Brew cask `ollama-app` | — | [ollama/ollama](https://github.com/ollama/ollama) |
 | `antigravity` | winget `Google.Antigravity` | Brew cask `antigravity` | — | [antigravity.google](https://antigravity.google/) |
 | `antigravity-ide` | winget `Google.AntigravityIDE` | Brew cask `antigravity-ide` | — | [antigravity.google](https://antigravity.google/) |
 | `grok-bot` | winget `xAI.GrokBot` | Brew cask `grok-bot` | — | [x.ai/bot](https://x.ai/bot) |
 | `workbuddy` | winget `Tencent.WorkBuddy` | Brew cask `workbuddy-cn` | — | [workbuddy.cn](https://www.workbuddy.cn/) |
 
-覆盖统计：Windows 40 项（37 项走 Scoop/winget），macOS 29 项（26 项走 Homebrew），Linux 13 项。`--download-only` 用于预先缓存当前平台已核实的兜底 GitHub 安装包。
+覆盖统计：Windows 40 项（36 项走 Scoop/winget），macOS 29 项（25 项走 Homebrew），Linux 14 项。`--download-only` 用于预先缓存当前平台已核实的兜底 GitHub 安装包。
 
 每个配方记录安装记录匹配规则、来源证据、架构、release tag、精确下载地址、安装参数和 GitHub
 提供的 SHA-256；旧 Redis release 未提供 digest，使用 Microsoft winget 官方清单中的 SHA-256。

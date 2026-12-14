@@ -176,7 +176,7 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
     catalog_ids = {app['id'] for app in catalog}
     assert len(catalog_ids) == len(catalog)
     assert {'orca', 'multica', 'girru'} <= catalog_ids
-    assert {'t3code', 'ds-bot', 'lobehub', 'octop'}.isdisjoint(catalog_ids)
+    assert {'t3code', 'ds-bot', 'lobehub', 'octop', 'ollama'}.isdisjoint(catalog_ids)
     for app in catalog:
         assert app.get('release') or app.get('package_managers')
         if 'release' in app:
@@ -234,7 +234,6 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
         'uu-remote',
         'chatgpt',
         'claude-desktop',
-        'ollama',
         'antigravity',
         'antigravity-ide',
         'grok-bot',
@@ -259,7 +258,6 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
         'uu-remote',
         'chatgpt',
         'claude-desktop',
-        'ollama',
         'antigravity',
         'antigravity-ide',
         'grok-bot',
