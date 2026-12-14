@@ -1296,6 +1296,29 @@
       "package_managers": {
         "winget": "Microsoft.PowerToys"
       }
+    },
+    {
+      "id": "wiztree",
+      "name": "WizTree",
+      "display_name_pattern": "WizTree(?: v?\\d.*)?",
+      "homepage": "https://diskanalyzer.com/",
+      "source_evidence": "Windows Scoop extras/wiztree and winget AntibodySoftware.WizTree; macOS Homebrew cask antibodysw/tap/wiztree",
+      "architectures": [
+        "x64",
+        "arm64"
+      ],
+      "installer_args": [],
+      "notes": "Prefers Scoop (extras/wiztree) or winget (AntibodySoftware.WizTree) on Windows; Homebrew cask (antibodysw/tap/wiztree) on macOS.",
+      "package_managers": {
+        "scoop": "extras/wiztree",
+        "winget": "AntibodySoftware.WizTree"
+      },
+      "mac": {
+        "app_names": [
+          "WizTreeMac.app"
+        ],
+        "brew_cask": "antibodysw/tap/wiztree"
+      }
     }
   ]
 }

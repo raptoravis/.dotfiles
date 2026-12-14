@@ -89,8 +89,9 @@ Microsoft Coreutils 与 Microsoft PowerToys 已从普通 winget 列表移至本�
 | `workbuddy` | winget `Tencent.WorkBuddy` | Brew cask `workbuddy-cn` | — | [workbuddy.cn](https://www.workbuddy.cn/) |
 | `tailremote` | GitHub Release `2.0.0` EXE (x64, `/VERYSILENT`) | `.dmg` (arm64, macOS 13+) | —（Arch 包暂未接入） | [LewisOrton/tailremote](https://github.com/LewisOrton/tailremote/releases/tag/v2.0.0) |
 | `powertoys` | winget `Microsoft.PowerToys` | — | — | [microsoft/PowerToys](https://github.com/microsoft/PowerToys) |
+| `wiztree` | Scoop `extras/wiztree` → winget `AntibodySoftware.WizTree` | Brew cask `antibodysw/tap/wiztree` | — | [diskanalyzer.com](https://diskanalyzer.com/) |
 
-覆盖统计：Windows 39 项（37 项走 Scoop/winget），macOS 27 项（24 项走 Homebrew），Linux 11 项。`--download-only` 用于预先缓存当前平台已核实的兜底 GitHub 安装包。
+覆盖统计：Windows 40 项（38 项走 Scoop/winget），macOS 28 项（25 项走 Homebrew），Linux 11 项。`--download-only` 用于预先缓存当前平台已核实的兜底 GitHub 安装包。
 
 每个配方记录安装记录匹配规则、来源证据、架构、release tag、精确下载地址、安装参数和 GitHub
 提供的 SHA-256；旧 Redis release 未提供 digest，使用 Microsoft winget 官方清单中的 SHA-256。
@@ -100,7 +101,7 @@ Microsoft Coreutils 与 Microsoft PowerToys 已从普通 winget 列表移至本�
 
 - `desktop-apps.inventory.json`：Windows 扫描快照，包含实际版本、发布者、官网、GitHub 来源及是否已有恢复配方。
 - `desktop-apps.audit.json`：Windows 逐项来源复核证据，记录本机程序版本、发布者、可迁移路径、文件哈希及来源对应依据。
-- `../common/desktop-apps.json`：跨平台（Windows / macOS / Linux）39 份安装配方。此文件不包含账户或令牌。
+- `../common/desktop-apps.json`：跨平台（Windows / macOS / Linux）40 份安装配方。此文件不包含账户或令牌。
 - `../scripts/installer/desktop_apps.py`：Windows 注册表扫描与跨平台桌面软件恢复实现。
 
 添加或更新软件时，在 GitHub Releases 确认对应架构的安装包，将精确 URL、版本、文件名和

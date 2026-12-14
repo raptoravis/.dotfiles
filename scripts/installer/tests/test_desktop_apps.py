@@ -210,6 +210,7 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
         'notepadplusplus',
         '7zip',
         'potplayer',
+        'wiztree',
     } <= scoop_ids
     assert {
         'argus',
@@ -239,6 +240,7 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
         'grok-bot',
         'workbuddy',
         'powertoys',
+        'wiztree',
     } <= winget_ids
     assert {
         'orca',
@@ -264,6 +266,7 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
         'workbuddy',
         'tailremote',
         'multica',
+        'wiztree',
     } <= mac_ids
     assert {'orca', 'multica', 'winc', 'clash-verge', 'magpie', 'redis', 'coreutils', 'sqlcmd', '7zip'} <= linux_ids
     assert 'Microsoft.PowerToys' not in platform_windows._WINGET_APPS
@@ -278,6 +281,9 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
     ):
         assert desktop_apps.matches_app({'DisplayName': display_name}, powertoys)
     assert not desktop_apps.matches_app({'DisplayName': 'EverythingPowerToys'}, powertoys)
+    wiztree = next(app for app in catalog if app['id'] == 'wiztree')
+    for display_name in ('WizTree', 'WizTree 4.34', 'WizTree v4.34'):
+        assert desktop_apps.matches_app({'DisplayName': display_name}, wiztree)
 
 
 def _write_catalog(ctx: InstallContext, apps: list[dict]) -> None:
