@@ -135,6 +135,7 @@ def test_instruction_files_and_idempotency(tmp_path: Path) -> None:
     install_instructions([target])
     first = target.read_bytes().decode('utf-8')
     assert first.startswith(f'{original}\n\n')
+    assert first.count('当用户要求使用真实浏览器时，优先使用 `ego-browser`。') == 1  # noqa: RUF001
     for policy in POLICIES:
         assert policy in first
 

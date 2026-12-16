@@ -874,7 +874,7 @@ def install_all_agent_ecosystem(ctx: InstallContext, *, desktop_dsh_command: str
     if cmd_exists('claude', ctx):
         install_or_update_claude_plugin(ctx, 'claude-hud', 'jarrodwatts/claude-hud')
 
-    ctx.log('Updating global agent commit/push authorization rules')
+    ctx.log('Updating global agent instructions')
     install_all_agent_instructions(ctx)
 
     manage_dsh_profiles(ctx, desktop_dsh_command=desktop_dsh_command)

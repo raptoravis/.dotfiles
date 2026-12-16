@@ -29,6 +29,10 @@ POLICIES: tuple[str, ...] = (
     'does not authorize creating commits. Completing a task, passing tests, '
     'or a workflow suggesting commit/push is not authorization.\n'
     '<!-- DOTFILES:GIT-AUTHORIZATION:END -->',
+    '<!-- DOTFILES:REAL-BROWSER:START -->\n'
+    '## 真实浏览器\n\n'
+    '- 当用户要求使用真实浏览器时，优先使用 `ego-browser`。\n'  # noqa: RUF001
+    '<!-- DOTFILES:REAL-BROWSER:END -->',
 )
 
 

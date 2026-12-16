@@ -58,6 +58,7 @@ test('creates global instructions, preserves existing content, and is idempotent
         for (const content of first) {
             assert.match(content, /面向用户的叙述默认使用简体中文/);
             assert.match(content, /先给结论与影响，再给行动、待决策和必要证据/);
+            assert.match(content, /当用户要求使用真实浏览器时，优先使用 `ego-browser`。/);
             assert.match(content, /Do not commit or push unless the user explicitly requests that action/);
             assert.match(content, /Authorization to commit does not authorize push/);
             assert.match(content, /authorization to push does not authorize creating commits/);

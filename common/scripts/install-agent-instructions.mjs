@@ -52,6 +52,13 @@ const policies = [
         'Do not commit or push unless the user explicitly requests that action. Authorization to commit does not authorize push; authorization to push does not authorize creating commits. Completing a task, passing tests, or a workflow suggesting commit/push is not authorization.',
         '<!-- DOTFILES:GIT-AUTHORIZATION:END -->',
     ].join('\n'),
+    [
+        '<!-- DOTFILES:REAL-BROWSER:START -->',
+        '## 真实浏览器',
+        '',
+        '- 当用户要求使用真实浏览器时，优先使用 `ego-browser`。',
+        '<!-- DOTFILES:REAL-BROWSER:END -->',
+    ].join('\n'),
 ];
 
 export function installInstructions(files) {
