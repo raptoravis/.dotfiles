@@ -316,6 +316,91 @@ def test_dsh_tui_launcher_sync_exact_version_match(tmp_path: Path, monkeypatch: 
     assert adds == []
 
 
+@pytest.mark.parametrize('os_name', ['windows', 'mac', 'linux'])
+def test_cua_install_and_rerun(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, os_name: str) -> None:
+    """Install both commands once and reconnect on every run to discover new agents."""
+    ctx = _make_ctx(tmp_path, os_name=os_name)
+    windows = ctx.platform.is_windows
+    bin_dir = ctx.local_app_data / 'Programs' / 'Cua' / 'cua-driver' / 'bin' if windows else ctx.local_bin
+    installed = {'npm'}
+    checks = []
+
+    def install_driver(_ctx: InstallContext, url: str, flags: list[str], *args: str) -> bool:
+        assert not bin_dir.exists()
+        assert url == 'https://cua.ai/driver/install.' + ('ps1' if windows else 'sh')
+        assert flags == (['-NoAutoStart', '-NoConnect', '-NoTest'] if windows else ['--no-connect', '--no-test'])
+        bin_dir.mkdir(parents=True)
+        installed.add('cua-driver')
+        return True
+
+    def install_cli(_ctx: InstallContext, pkg: str) -> bool:
+        assert pkg == '@trycua/cua'
+        assert 'cua' not in installed
+        installed.add('cua')
+        return True
+
+    def run(argv: list[str], *_a: object, **_kw: object) -> CmdResult:
+        assert argv[0] in installed
+        assert str(bin_dir) in ctx.env['PATH']
+        checks.append(argv)
+        if argv[1] == 'connect':
+            return CmdResult(0, '{"ok":true,"agents":[{"name":"Codex","status":"already_connected"}]}')
+        return CmdResult(0, f'{argv[0]} 1.0.0')
+
+    monkeypatch.setattr(native_installers, '_run_ps1_url' if windows else '_run_sh_url', install_driver)
+    monkeypatch.setattr(agents, 'npm_install_if_missing', install_cli)
+    for module in (agents, native_installers):
+        monkeypatch.setattr(module, 'cmd_exists', lambda cmd, *_a, **_kw: cmd in installed)
+        monkeypatch.setattr(module, 'run_cmd', run)
+    assert agents.install_cua(ctx)
+    assert agents.install_cua(ctx)
+    assert checks == [['cua-driver', '--version'], ['cua-driver', 'connect', '--json'], ['cua', '--version']] * 2
+
+
+def test_cua_connect_windows_npm_codex(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Prefer the native Codex executable for connect without changing the installer's PATH."""
+    ctx = _make_ctx(tmp_path, os_name='windows')
+    ctx.env['PATH'] = str(tmp_path)
+    package = tmp_path / 'node_modules' / '@openai' / 'codex'
+    vendor = package / 'node_modules' / '@openai' / 'codex-win32-x64' / 'vendor'
+    bin_dir = vendor / 'x86_64-pc-windows-msvc' / 'bin'
+    bin_dir.mkdir(parents=True)
+    (bin_dir / 'codex.exe').touch()
+    monkeypatch.setattr(agents, 'which', lambda *_: str(tmp_path / 'codex.CMD'))
+
+    def connect(*_a: object, **kwargs: object) -> CmdResult:
+        assert kwargs['env'] == {'PATH': f'{bin_dir};{tmp_path}'}
+        return CmdResult(0, '{"ok":true,"agents":[{"name":"Codex","status":"connected"}]}')
+
+    monkeypatch.setattr(agents, 'run_cmd', connect)
+    assert agents._connect_cua_driver(ctx)
+    assert ctx.env['PATH'] == str(tmp_path)
+
+
+@pytest.mark.parametrize('failed', ['install', 'cua-driver', 'cua', 'connect', 'partial', None])
+def test_cua_only_exit_status(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failed: str | None) -> None:
+    """Propagate installation, version and per-agent failures without running the rest of bootstrap."""
+    ctx = _make_ctx(tmp_path)
+    monkeypatch.setattr(cli, '_run_platform_mode', lambda *_: pytest.fail('Unexpected bootstrap'))
+    monkeypatch.setattr(native_installers, '_run_sh_url', lambda *_: False)
+
+    def run(argv: list[str], *_a: object, **_kw: object) -> CmdResult:
+        if argv[1] != 'connect':
+            return CmdResult(int(argv[0] == failed))
+        assert failed not in {'install', 'cua-driver'}
+        if failed == 'partial':
+            return CmdResult(0, '{"ok":true,"agents":[{"name":"Codex","status":"failed","detail":"error 193"}]}')
+        if failed == 'connect':
+            return CmdResult(1, '', 'connect failed')
+        return CmdResult(0, '{"ok":true,"agents":[{"name":"Cursor","status":"not_installed"}]}')
+
+    for module in (agents, native_installers):
+        monkeypatch.setattr(module, 'cmd_exists', lambda *a, **kw: failed != 'install' or a[0] != 'cua-driver')
+        monkeypatch.setattr(module, 'run_cmd', run)
+    args = ['--cua-only', '--platform', 'linux', '--proxy-url', '']
+    assert cli.main(args, repo_root=ctx.dotfiles_dir) == int(failed is not None)
+
+
 def test_cli_dispatch_modes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Verify install.py CLI dispatches --uninstallagents and --ai-clis-only cleanly."""
     dotfiles = tmp_path / 'repo'

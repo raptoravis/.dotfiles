@@ -58,6 +58,7 @@ _APT_BASE_PKGS: tuple[str, ...] = (
     'libfontconfig1-dev',
     'libfreetype6-dev',
     'libharfbuzz-dev',
+    'at-spi2-core',
     'libxcb1-dev',
     'libxcb-render0-dev',
     'libxcb-shape0-dev',

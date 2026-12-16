@@ -6,6 +6,7 @@ Usage:
     python install.py --init                  # initial setup, including desktop apps (Win / macOS / Linux)
     python3 install.py --uninstallagents      # uninstall all AI agent CLIs & configs
     python3 install.py --ai-clis-only         # AI coding CLIs only (cargo make)
+    python install.py --cua-only              # install Cua and connect cua-driver to installed agents
     python3 install.py --hostname my-wsl      # optional WSL hostname
     python3 install.py --skip-xcode           # macOS: skip Xcode CLT check
     python install.py --proxy-url ""          # disable proxy configuration

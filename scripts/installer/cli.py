@@ -7,7 +7,7 @@ import os
 import sys
 from pathlib import Path
 
-from .agents import install_ai_clis_only, uninstall_agents
+from .agents import install_ai_clis_only, install_cua, uninstall_agents
 from .context import InstallContext, detect_platform
 from .desktop_apps import restore_apps, scan_apps
 from .platform_linux import run_linux_install
@@ -38,9 +38,12 @@ def _build_parser() -> argparse.ArgumentParser:
         action='store_true',
         help='Install/update AI coding CLIs only (entry point used by `cargo make install-ai-clis`).',
     )
-    desktop = parser.add_mutually_exclusive_group()
-    desktop.add_argument('--scan-desktop-apps', action='store_true', help='Windows: record GitHub desktop apps.')
-    desktop.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        '--cua-only', action='store_true', help='Install Cua and connect cua-driver to installed agents.'
+    )
+    mode.add_argument('--scan-desktop-apps', action='store_true', help='Windows: record GitHub desktop apps.')
+    mode.add_argument(
         '--desktop-apps-only',
         action='store_true',
         help='Desktop apps only (Windows / macOS / Linux); installation requires --init.',
@@ -92,6 +95,8 @@ def _validate_desktop_args(args: argparse.Namespace, parser: argparse.ArgumentPa
         parser.error('--dry-run, --download-only and --app require --desktop-apps-only')
     if args.desktop_apps_only and not (args.init or args.dry_run or args.download_only):
         parser.error('Installing desktop apps requires --init; use --dry-run to preview without installing')
+    if args.cua_only and (args.init or args.uninstall_agents or args.ai_clis_only):
+        parser.error('--cua-only cannot be combined with --init or agent modes')
     if args.init and (args.uninstall_agents or args.ai_clis_only or args.scan_desktop_apps):
         parser.error('--init cannot be combined with agent-only or inventory modes')
     if (args.scan_desktop_apps or args.desktop_apps_only) and (args.uninstall_agents or args.ai_clis_only):
@@ -141,6 +146,9 @@ def main(argv: list[str] | None = None, *, repo_root: Path | None = None) -> int
         skip_xcode=skip_xcode,
         set_hostname=set_hostname,
     )
+
+    if args.cua_only:
+        return 0 if install_cua(ctx) else 1
 
     if args.scan_desktop_apps or args.desktop_apps_only:
         return _run_desktop_mode(ctx, args)

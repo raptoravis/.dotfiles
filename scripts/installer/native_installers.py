@@ -1,4 +1,4 @@
-"""Native binary installers (Claude Code, OMP, Grok, OpenCode Windows, Go tools, herdr, agy)."""
+"""Native binary installers (Cua Driver, Claude Code, OMP, Grok, OpenCode Windows, Go tools, herdr, agy)."""
 
 from __future__ import annotations
 
@@ -86,6 +86,42 @@ def _run_sh_url(ctx: InstallContext, url: str, extra_args: list[str], *, shell_b
     argv = [shell_bin, '-s', '--', *extra_args] if extra_args else [shell_bin]
     res = run_cmd(argv, ctx, input_text=script, capture=False)
     return res.ok
+
+
+def install_cua_driver(ctx: InstallContext) -> bool:
+    """Install and verify the driver. The caller runs connect for both fresh and existing installs."""
+    if ctx.platform.is_windows:
+        default_bin = ctx.local_app_data / 'Programs' / 'Cua' / 'cua-driver' / 'bin'
+    else:
+        default_bin = Path(ctx.env.get('CUA_DRIVER_BIN_DIR') or ctx.env.get('CUA_DRIVER_RS_BIN_DIR') or ctx.local_bin)
+    bin_dir = Path(ctx.env.get('CUA_DRIVER_RS_INSTALL_DIR') or default_bin)
+    # The parent shell may still have the old PATH after a previous install.
+    if bin_dir.is_dir() and not cmd_exists('cua-driver', ctx, local_only=True):
+        prepend_path(ctx, bin_dir)
+    if not cmd_exists('cua-driver', ctx, local_only=True):
+        ctx.log('Installing Cua Driver')
+        if ctx.platform.is_windows:
+            ok = _run_ps1_url(
+                ctx, 'https://cua.ai/driver/install.ps1', ['-NoAutoStart', '-NoConnect', '-NoTest'], 'cua-driver'
+            )
+        else:
+            ok = _run_sh_url(ctx, 'https://cua.ai/driver/install.sh', ['--no-connect', '--no-test'])
+        if not ok:
+            ctx.warn('Cua Driver installation failed')
+            return False
+        prepend_path(ctx, bin_dir, require_exists=True)
+
+    version = run_cmd(['cua-driver', '--version'], ctx, timeout=30)
+    if not version.ok:
+        ctx.warn(f'cua-driver --version failed. Check {bin_dir} and PATH. {version.stderr.strip()}')
+        return False
+    ctx.log(version.stdout.strip())
+    if ctx.platform.is_mac:
+        ctx.log('For desktop access, run `cua-driver permissions grant`.')
+    elif ctx.platform.is_wsl:
+        ctx.log('To control the Windows desktop, run `python install.py --cua-only` on the Windows host.')
+    ctx.log('For `cua-driver call`, keep `cua-driver serve` running in a separate terminal.')
+    return True
 
 
 # ---------------------------------------------------------------------------

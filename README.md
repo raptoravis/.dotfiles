@@ -60,6 +60,16 @@ The macOS and Windows flows also install [ego lite](https://github.com/citrolabs
 
 Override the dotfiles location with `--dotfiles-dir ...` (or `DOTFILES_DIR=...`).
 
+### Cua Driver
+
+The full bootstrap installs [Cua](https://github.com/trycua/cua) via npm and the standalone [Cua Driver](https://cua.ai/docs/cua-driver/quickstart). With Node.js and npm on PATH, run `python install.py --cua-only` on Windows or `python3 install.py --cua-only` on macOS/Linux to run just the Cua setup.
+
+Both modes run `cua-driver connect` to register the MCP server and install skills for supported agents. Rerun setup after installing a new agent. Existing Cua versions and agent connections are preserved. Restart open agents to load the new configuration.
+
+Open a new terminal and run `cua-driver doctor` in the desktop session you want to control. Use the Windows host for Windows apps. On macOS, run `cua-driver permissions grant` once. Linux desktops need AT-SPI 2 (`at-spi2-core` on Ubuntu).
+
+Check `cua-driver status`. If the daemon is stopped, run `cua-driver serve` and leave it running while you try `cua-driver call list_apps '{}'` in another terminal. The installer skips Windows logon autostart.
+
 ### Prerequisites
 
 If you prefer the `cargo make init` flow instead of the bootstrap scripts, install Rust and cargo-make first:

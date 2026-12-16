@@ -68,6 +68,10 @@ def test_desktop_install_requires_explicit_init(
         ['--init', '--uninstallagents'],
         ['--init', '--scan-desktop-apps'],
         ['--init', '--dry-run'],
+        ['--cua-only', '--init'],
+        ['--cua-only', '--uninstallagents'],
+        ['--cua-only', '--ai-clis-only'],
+        ['--cua-only', '--desktop-apps-only', '--dry-run'],
     ],
 )
 def test_invalid_init_modes_have_no_side_effects(desktop_cli: tuple[Path, list[str]], argv: list[str]) -> None:

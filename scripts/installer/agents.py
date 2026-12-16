@@ -17,6 +17,7 @@ from .instructions import install_all_agent_instructions
 from .native_installers import (
     install_agy,
     install_claude_native,
+    install_cua_driver,
     install_grok_native,
     install_herdr,
     install_omp_native,
@@ -34,7 +35,7 @@ from .plugin_state import (
     opencode_state,
     outdated_state,
 )
-from .shell import cmd_exists, normalize_path_entry, prepend_path, run_cmd
+from .shell import cmd_exists, get_env_path, normalize_path_entry, prepend_path, run_cmd, which
 
 
 GH_MCP_URL = 'https://api.githubcopilot.com/mcp/'
@@ -87,6 +88,60 @@ def install_ai_clis_only(ctx: InstallContext) -> None:
 # ---------------------------------------------------------------------------
 
 
+def _connect_cua_driver(ctx: InstallContext) -> bool:
+    ctx.log('Connecting Cua Driver to installed agents')
+    env = {}
+    if ctx.platform.is_windows:
+        # Cua may pick npm's extensionless POSIX shim before codex.cmd (WinError 193).
+        # Prefer the bundled executable only for this child process.
+        codex = which('codex', ctx)
+        if codex and Path(codex).suffix.lower() == '.cmd':
+            package = Path(codex).parent / 'node_modules' / '@openai' / 'codex'
+            vendor = package / 'node_modules' / '@openai' / f'codex-win32-{ctx.platform.arch}' / 'vendor'
+            exe = next(vendor.glob('*/*/codex.exe'), None)
+            if exe and exe.is_file():
+                env['PATH'] = f'{exe.parent};{get_env_path(ctx.env)}'
+
+    # A partial connection failure can still return exit code zero.
+    result = run_cmd(['cua-driver', 'connect', '--json'], ctx, env=env, timeout=120)
+    try:
+        report = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        ctx.warn(f'cua-driver connect failed: {(result.stderr or result.stdout).strip()}')
+        return False
+    ok = result.ok and report.get('ok', False)
+    for agent in report.get('agents', []):
+        status = agent['status']
+        message = f"{agent['name']}: {status}"
+        if agent.get('detail'):
+            message += f" ({agent['detail']})"
+        if status == 'failed':
+            ctx.warn(message)
+            ok = False
+        else:
+            ctx.log(message)
+    return ok
+
+
+def install_cua(ctx: InstallContext) -> bool:
+    """Install Cua and connect the driver to any agents discovered on this run."""
+    driver_ok = install_cua_driver(ctx) and _connect_cua_driver(ctx)
+
+    if not cmd_exists('cua', ctx, local_only=True):
+        if not cmd_exists('npm', ctx, local_only=True):
+            ctx.warn('npm is required to install the Cua CLI (@trycua/cua)')
+            return False
+        ctx.log('Installing Cua CLI via npm')
+        if not npm_install_if_missing(ctx, '@trycua/cua'):
+            return False
+    version = run_cmd(['cua', '--version'], ctx, timeout=30)
+    if not version.ok:
+        ctx.warn(f'cua --version failed. Check the npm global bin directory on PATH. {version.stderr.strip()}')
+        return False
+    ctx.log(version.stdout.strip())
+    return driver_ok
+
+
 def install_npm_clis_and_tools(ctx: InstallContext) -> None:
     """Install utility npm CLIs, AI coding CLIs, and standalone pnpm."""
     if not cmd_exists('npm', ctx):
@@ -97,7 +152,6 @@ def install_npm_clis_and_tools(ctx: InstallContext) -> None:
         ('hostc', 'hostc', 'hostc (edge tunnel CLI)'),
         ('claude-mem', 'claude-mem', 'claude-mem'),
         ('agent-browser', 'agent-browser', 'agent-browser (browser automation for AI agents)'),
-        ('agent-desktop', 'agent-desktop', 'agent-desktop (desktop automation for AI agents)'),
     ):
         if not cmd_exists(bin_name, ctx):
             ctx.log(f'Installing {desc} via npm')
@@ -707,7 +761,7 @@ def install_grok_yunxing_plugin(ctx: InstallContext) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Skills: yunxing, herdr, agent-desktop, ego-browser
+# Skills: yunxing, herdr, ego-browser
 # ---------------------------------------------------------------------------
 
 
@@ -786,38 +840,6 @@ def _install_herdr_skills(ctx: InstallContext) -> None:
             ctx.warn(f'  herdr --skill write failed ({target_dir}): {exc}')
 
 
-def _install_agent_desktop_skills(ctx: InstallContext) -> None:
-    if not cmd_exists('agent-desktop', ctx):
-        ctx.warn('agent-desktop CLI not on PATH -- skipping its agent skills')
-        return
-    src_skill = ctx.dotfiles_dir / 'common' / 'agent-desktop' / 'SKILL.md'
-    if not src_skill.is_file():
-        ctx.warn(f'  {src_skill} missing -- skipping agent-desktop skills')
-        return
-
-    dsh_cli = 'dsh-tui' if cmd_exists('dsh-tui', ctx) else 'dsh'
-    agents = (
-        ('claude', ctx.claude_config_dir, ctx.claude_config_dir / 'skills'),
-        ('codex', ctx.codex_home, ctx.codex_home / 'skills'),
-        ('grok', ctx.grok_home, ctx.grok_home / 'skills'),
-        ('opencode', ctx.xdg_config_home / 'opencode', ctx.xdg_config_home / 'opencode' / 'skills'),
-        ('omp', ctx.omp_agent_dir, ctx.omp_agent_dir / 'skills'),
-        (dsh_cli, ctx.dsh_home, ctx.dsh_home / 'skills'),
-        ('agy', ctx.home / '.gemini', ctx.home / '.gemini' / 'config' / 'skills'),
-        ('pi', ctx.home / '.pi' / 'agent', ctx.home / '.pi' / 'agent' / 'skills'),
-    )
-    for cli_name, config_root, skills_root in agents:
-        if not (cmd_exists(cli_name, ctx) or config_root in ctx.agent_desktop_existing_roots):
-            continue
-        ctx.log(f'Installing agent-desktop skill for {cli_name}')
-        try:
-            dest_dir = skills_root / 'agent-desktop'
-            dest_dir.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src_skill, dest_dir / 'SKILL.md')
-        except OSError as exc:
-            ctx.warn(f'  agent-desktop skill install failed for {cli_name}: {exc}')
-
-
 def mirror_ego_browser_skill(ctx: InstallContext) -> None:
     """Link ~/.claude/skills/ego-browser into dsh, pi, gemini/agy, and omp skill dirs."""
     src_dir = ctx.home / '.claude' / 'skills' / 'ego-browser'
@@ -856,6 +878,7 @@ def install_all_agent_ecosystem(ctx: InstallContext, *, desktop_dsh_command: str
     install_npm_clis_and_tools(ctx)
     deploy_claude_helpers_and_settings(ctx)
     register_mcp_servers(ctx)
+    install_cua(ctx)
     install_standalone_pnpm(ctx)
 
     if cmd_exists('claude', ctx):
@@ -883,7 +906,6 @@ def install_all_agent_ecosystem(ctx: InstallContext, *, desktop_dsh_command: str
 
     _link_yunxing_skills(ctx, yunxing_src)
     _install_herdr_skills(ctx)
-    _install_agent_desktop_skills(ctx)
 
 
 # ---------------------------------------------------------------------------
@@ -972,7 +994,7 @@ def uninstall_agents(ctx: InstallContext) -> None:
         '@deepseek-harness-tui/dsh-tui',
     ]
     if ctx.platform.is_windows:
-        npm_pkgs.extend(['hostc', 'claude-mem', 'agent-browser', 'agent-desktop', 'puppeteer'])
+        npm_pkgs.extend(['hostc', 'claude-mem', 'agent-browser', 'puppeteer'])
 
     if cmd_exists('npm', ctx):
         for pkg in npm_pkgs:

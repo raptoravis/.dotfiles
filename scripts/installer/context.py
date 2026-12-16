@@ -161,21 +161,6 @@ def _supports_color() -> bool:
     return sys.stdout.isatty()
 
 
-def capture_existing_agent_roots(home: Path, env: dict[str, str]) -> frozenset[Path]:
-    """Snapshot which coding-agent config roots already exist before any installers run."""
-    candidates = (
-        Path(env.get('CLAUDE_CONFIG_DIR') or (home / '.claude')),
-        Path(env.get('CODEX_HOME') or (home / '.codex')),
-        Path(env.get('GROK_HOME') or (home / '.grok')),
-        Path(env.get('XDG_CONFIG_HOME') or (home / '.config')) / 'opencode',
-        Path(env.get('PI_CODING_AGENT_DIR') or (home / '.omp' / 'agent')),
-        home / '.pi' / 'agent',
-        Path(env.get('DSH_HOME') or (home / '.dsh')),
-        home / '.gemini',
-    )
-    return frozenset(p for p in candidates if p.is_dir())
-
-
 @dataclass
 class InstallContext:
     """Shared execution context passed through every installer step."""
@@ -188,12 +173,6 @@ class InstallContext:
     skip_xcode: bool = False
     set_hostname: str = ''
     use_color: bool = field(default_factory=_supports_color)
-    agent_desktop_existing_roots: frozenset[Path] = field(default_factory=frozenset)
-
-    def __post_init__(self) -> None:
-        """Capture pre-existing agent config roots if not explicitly supplied."""
-        if not self.agent_desktop_existing_roots:
-            self.agent_desktop_existing_roots = capture_existing_agent_roots(self.home, self.env)
 
     # --- Logging helpers ---
 
@@ -225,11 +204,6 @@ class InstallContext:
         return Path(self.env.get('CODEX_HOME') or (self.home / '.codex'))
 
     @property
-    def grok_home(self) -> Path:
-        """Return Grok home directory."""
-        return Path(self.env.get('GROK_HOME') or (self.home / '.grok'))
-
-    @property
     def grok_bin_dir(self) -> Path:
         """Return Grok CLI binary directory."""
         return Path(self.env.get('GROK_BIN_DIR') or (self.home / '.grok' / 'bin'))
@@ -243,11 +217,6 @@ class InstallContext:
     def xdg_data_home(self) -> Path:
         """Return XDG data home."""
         return Path(self.env.get('XDG_DATA_HOME') or (self.home / '.local' / 'share'))
-
-    @property
-    def omp_agent_dir(self) -> Path:
-        """Return OMP agent config directory."""
-        return Path(self.env.get('PI_CODING_AGENT_DIR') or (self.home / '.omp' / 'agent'))
 
     @property
     def default_omp_install_dir(self) -> Path:
