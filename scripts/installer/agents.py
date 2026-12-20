@@ -151,20 +151,10 @@ def install_npm_clis_and_tools(ctx: InstallContext) -> None:
     for bin_name, pkg_name, desc in (
         ('hostc', 'hostc', 'hostc (edge tunnel CLI)'),
         ('claude-mem', 'claude-mem', 'claude-mem'),
-        ('agent-browser', 'agent-browser', 'agent-browser (browser automation for AI agents)'),
     ):
         if not cmd_exists(bin_name, ctx):
             ctx.log(f'Installing {desc} via npm')
             npm_install_if_missing(ctx, pkg_name)
-
-    if cmd_exists('agent-browser', ctx):
-        ctx.log('agent-browser: downloading Chromium (one-time)')
-        browser_install = run_cmd(['agent-browser', 'install'], ctx)
-        if not browser_install.ok:
-            detail = (browser_install.stderr or browser_install.stdout).strip()
-            ctx.warn(f'  agent-browser install (Chromium) failed (exit {browser_install.returncode}): {detail[-2000:]}')
-
-    npm_install_if_missing(ctx, 'puppeteer', ('--ignore-scripts',))
 
     npm_install_if_stale(ctx, '@openai/codex', 'Codex CLI')
 
