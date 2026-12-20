@@ -78,6 +78,8 @@ When `sudo` is missing or denies access, the Linux desktop installer extracts su
 
 The regular bootstrap installs [RustDesk](https://rustdesk.com/) on Windows x64, macOS (Intel and Apple Silicon) and native Debian-based Linux (x64 and ARM64). Windows uses the MSI installer and may prompt for administrator approval. macOS installs `RustDesk.app` in `/Applications` from the SHA-256-verified DMG for the host architecture. Linux installs enable and start `rustdesk.service`. WSL skips RustDesk.
 
+Dotter deployment and RustDesk installation also request `disable-udp=Y` through the installed RustDesk client. Approve the system prompt if needed. The step skips clients already configured and warns if it cannot verify the setting. See [RustDesk networking](common/clash-verge/README.md).
+
 To install RustDesk separately, run `python install.py --rustdesk-only` on Windows or `python3 install.py --rustdesk-only` on macOS or Linux. On Arch x86_64 use the standalone command because the full Linux bootstrap requires APT.
 
 On native x86_64 and ARM64 Linux, the regular bootstrap also installs the unofficial [WeType integration](https://github.com/yu1745/wetype-ime-linux) and starts Fcitx 5 in keyboard mode at login. Use the input method shortcut to switch to 微信拼音. Sign out and back in for desktop applications to inherit the input settings. To apply only these changes, run `python3 install.py --init --desktop-apps-only --app wetype`.

@@ -10,3 +10,12 @@
 
 这条规则只匹配 `rs-ny.rustdesk.com`。在 Clash Verge 的连接面板中确认该域名
 走 `DIRECT`，再检查 RustDesk 首页是否显示绿色 `Ready`。
+
+## RustDesk UDP 设置
+
+Dotter 部署和安装器恢复 RustDesk 时会独立检查 `RustDesk2.toml` 的 `[options]`。
+即使没有 Clash Verge，也会通过已安装的 RustDesk 执行 `--option disable-udp Y`。
+未安装客户端或已经禁用 UDP 时跳过。首次修改可能需要系统管理员认证。
+
+若出现未确认设置的警告，请启动 RustDesk 服务后在交互式终端重新运行
+`cargo make deploy`。此步骤不会直接改写客户端配置，也不会修改系统防火墙。

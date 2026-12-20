@@ -17,6 +17,7 @@ from pathlib import Path
 from .context import InstallContext
 from .fcitx5 import configure_fcitx_login, configure_wetype
 from .linux_user_apps import install_user_deb
+from .rustdesk import disable_udp
 from .shell import cmd_exists, http_download, preferred_powershell, run_cmd, sha256_file
 
 
@@ -628,10 +629,12 @@ def _restore_windows_apps(
             )
             if reason is not None:
                 ctx.log(f'SKIP {app["id"]}: {reason}')
-                continue
-            _restore_windows_one(
-                ctx, app, cache, dry_run=dry_run, download_only=download_only, ensured_buckets=ensured_buckets
-            )
+            else:
+                _restore_windows_one(
+                    ctx, app, cache, dry_run=dry_run, download_only=download_only, ensured_buckets=ensured_buckets
+                )
+            if app['id'] == 'rustdesk' and not dry_run and not download_only:
+                disable_udp()
         except (OSError, TypeError, ValueError, RuntimeError, urllib.error.URLError) as exc:
             ctx.warn(f'{app["id"]}: {exc}')
             failures += 1
@@ -875,14 +878,15 @@ def _restore_mac_apps(
             continue
         try:
             validate_mac_spec(spec)
-            if not download_only:
-                reason = _mac_installed_source(ctx, spec, brew_cache)
-                if reason is not None:
-                    ctx.log(f'SKIP {app["id"]}: {reason}')
-                    continue
-            _restore_mac_one(
-                ctx, app['id'], spec, cache, dry_run=dry_run, download_only=download_only, ensured_taps=ensured_taps
-            )
+            reason = None if download_only else _mac_installed_source(ctx, spec, brew_cache)
+            if reason is not None:
+                ctx.log(f'SKIP {app["id"]}: {reason}')
+            else:
+                _restore_mac_one(
+                    ctx, app['id'], spec, cache, dry_run=dry_run, download_only=download_only, ensured_taps=ensured_taps
+                )
+            if app['id'] == 'rustdesk' and not dry_run and not download_only:
+                disable_udp()
         except (OSError, TypeError, ValueError, RuntimeError, urllib.error.URLError) as exc:
             ctx.warn(f'{app["id"]}: {exc}')
             failures += 1
@@ -1130,9 +1134,11 @@ def _has_linux_target(ctx: InstallContext, spec: dict) -> bool:
 def _configure_linux_app(ctx: InstallContext, app_id: str, *, dry_run: bool) -> None:
     if app_id == 'rustdesk':
         if dry_run:
-            ctx.log('PLAN rustdesk: enable and start rustdesk.service')
+            ctx.log('PLAN rustdesk: enable and start rustdesk.service, then disable UDP')
         elif not run_cmd(['sudo', 'systemctl', 'enable', '--now', 'rustdesk.service'], ctx, capture=False).ok:
             raise RuntimeError('Could not enable and start rustdesk.service')
+        else:
+            disable_udp()
     elif app_id == 'wetype':
         if dry_run:
             ctx.log('PLAN wetype: start Fcitx 5 in keyboard mode at login with WeType available')
