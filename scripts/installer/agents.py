@@ -23,7 +23,7 @@ from .native_installers import (
     install_omp_native,
     install_opencode_windows,
 )
-from .npm_state import npm_install_if_missing, npm_install_if_stale, npm_migrate_legacy
+from .npm_state import installed_state, npm_install_if_missing, npm_install_if_stale, npm_migrate_legacy
 from .plugin_state import (
     PluginStateError,
     claude_state,
@@ -66,12 +66,43 @@ _NPM_LAUNCHER_VER_RE = re.compile(r'@([^@\s]+)$')
 # ---------------------------------------------------------------------------
 
 
+def _install_codex(ctx: InstallContext) -> None:
+    """Check the launcher even when npm preserves the installed version."""
+    pkg = '@openai/codex'
+    npm_install_if_stale(ctx, pkg, 'Codex CLI')
+    probe = run_cmd(['codex', '--version'], ctx, timeout=30)
+    if probe.ok:
+        return
+    if 'Missing optional dependency @openai/codex-' not in probe.stderr:
+        ctx.warn(f'Codex CLI check failed: {probe.stderr.strip()}')
+        return
+
+    # npm may succeed even if the platform binary failed to download.
+    root = run_cmd(['npm', 'root', '-g'], ctx, timeout=30)
+    version = installed_state(root.stdout.strip(), pkg) if root.ok else 'unknown'
+    if version in {'missing', 'unknown'}:
+        ctx.warn('Codex platform dependency missing; cannot verify global npm version, skipping repair')
+        return
+
+    ctx.log(f'Repairing missing Codex platform dependency for {pkg}@{version}')
+    repair = run_cmd(['npm', 'install', '-g', '--include=optional', f'{pkg}@{version}'], ctx)
+    if not repair.ok:
+        ctx.warn(f'Codex CLI repair failed: {repair.stderr.strip()}')
+        return
+    check = run_cmd(['codex', '--version'], ctx, timeout=30)
+    if not check.ok:
+        ctx.warn(f'Codex CLI still unavailable after repair: {check.stderr.strip()}')
+        return
+    ctx.log(f'Codex CLI repaired: {check.stdout.strip()}')
+
+
 def install_ai_clis_only(ctx: InstallContext) -> None:
     """Install/update AI coding CLIs only (used by `cargo make install-ai-clis`)."""
     install_claude_native(ctx)
     if ctx.platform.is_windows:
         install_opencode_windows(ctx)
-    for pkg in ('@openai/codex', '@deepseek-ai/dsh', '@deepseek-harness-tui/dsh-tui'):
+    _install_codex(ctx)
+    for pkg in ('@deepseek-ai/dsh', '@deepseek-harness-tui/dsh-tui'):
         npm_install_if_stale(ctx, pkg, pkg)
     if npm_migrate_legacy(ctx, '@mariozechner/pi-coding-agent'):
         npm_install_if_stale(ctx, '@earendil-works/pi-coding-agent', 'Pi', ('--ignore-scripts',))
@@ -156,7 +187,7 @@ def install_npm_clis_and_tools(ctx: InstallContext) -> None:
             ctx.log(f'Installing {desc} via npm')
             npm_install_if_missing(ctx, pkg_name)
 
-    npm_install_if_stale(ctx, '@openai/codex', 'Codex CLI')
+    _install_codex(ctx)
 
     if npm_migrate_legacy(ctx, '@mariozechner/pi-coding-agent'):
         npm_install_if_stale(ctx, '@earendil-works/pi-coding-agent', 'Pi coding agent', ('--ignore-scripts',))

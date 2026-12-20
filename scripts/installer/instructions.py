@@ -14,25 +14,31 @@ _OMP_PROFILE_RE = re.compile(r'^[a-z0-9][a-z0-9._-]{0,63}$')
 _WINDOWS_RESERVED_RE = re.compile(r'^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)', re.IGNORECASE)
 
 POLICIES: tuple[str, ...] = (
-    '<!-- DOTFILES:GENERAL:START -->\n'
-    '# general\n\n'
-    '## 沟通\n\n'
-    '- 面向用户的叙述默认使用简体中文；代码、命令、配置键、API 名称和技术标识保持英文。\n'  # noqa: RUF001
-    '- 先给结论与影响，再给行动、待决策和必要证据；没有对应内容就省略。\n'  # noqa: RUF001
-    '- 默认使用简洁、连贯的段落；只有并列、步骤或比较确实更清楚时才使用列表或表格。\n'  # noqa: RUF001
-    '- 明确区分确定事实、合理判断和未知信息；只保留有助于理解结论、判断风险或复现结果的技术细节。\n'  # noqa: RUF001
-    '<!-- DOTFILES:GENERAL:END -->',
-    '<!-- DOTFILES:GIT-AUTHORIZATION:START -->\n'
-    '## Git commit and push authorization\n\n'
-    'Do not commit or push unless the user explicitly requests that action. '
-    'Authorization to commit does not authorize push; authorization to push '
-    'does not authorize creating commits. Completing a task, passing tests, '
-    'or a workflow suggesting commit/push is not authorization.\n'
-    '<!-- DOTFILES:GIT-AUTHORIZATION:END -->',
-    '<!-- DOTFILES:REAL-BROWSER:START -->\n'
-    '## 真实浏览器\n\n'
-    '- 当用户要求使用真实浏览器时，优先使用 `ego-browser`。\n'  # noqa: RUF001
-    '<!-- DOTFILES:REAL-BROWSER:END -->',
+    (
+        '<!-- DOTFILES:GENERAL:START -->\n'
+        '# general\n\n'
+        '## 沟通\n\n'
+        '- 面向用户的叙述默认使用简体中文；代码、命令、配置键、API 名称和技术标识保持英文。\n'  # noqa: RUF001
+        '- 先给结论与影响，再给行动、待决策和必要证据；没有对应内容就省略。\n'  # noqa: RUF001
+        '- 默认使用简洁、连贯的段落；只有并列、步骤或比较确实更清楚时才使用列表或表格。\n'  # noqa: RUF001
+        '- 明确区分确定事实、合理判断和未知信息；只保留有助于理解结论、判断风险或复现结果的技术细节。\n'  # noqa: RUF001
+        '<!-- DOTFILES:GENERAL:END -->'
+    ),
+    (
+        '<!-- DOTFILES:GIT-AUTHORIZATION:START -->\n'
+        '## Git commit and push authorization\n\n'
+        'Do not commit or push unless the user explicitly requests that action. '
+        'Authorization to commit does not authorize push; authorization to push '
+        'does not authorize creating commits. Completing a task, passing tests, '
+        'or a workflow suggesting commit/push is not authorization.\n'
+        '<!-- DOTFILES:GIT-AUTHORIZATION:END -->'
+    ),
+    (
+        '<!-- DOTFILES:REAL-BROWSER:START -->\n'
+        '## 真实浏览器\n\n'
+        '- 当用户要求使用真实浏览器时，优先使用 `ego-browser`。\n'  # noqa: RUF001
+        '<!-- DOTFILES:REAL-BROWSER:END -->'
+    ),
 )
 
 
