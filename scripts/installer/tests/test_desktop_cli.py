@@ -1,4 +1,4 @@
-"""Tests for explicit initialization gating of Windows desktop app installation."""
+"""Tests for platform defaults and explicit desktop app restoration."""
 
 from __future__ import annotations
 
@@ -26,7 +26,12 @@ def desktop_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, 
         return 0
 
     def restore(ctx: InstallContext, *, dry_run: bool, download_only: bool, app_ids: list[str]) -> int:
-        calls.append('preview' if dry_run else 'download' if download_only else 'desktop')
+        if app_ids:
+            assert not dry_run
+            assert not download_only
+            calls.extend(app_ids)
+        else:
+            calls.append('preview' if dry_run else 'download' if download_only else 'desktop')
         return 0
 
     def scan(ctx: InstallContext) -> int:
@@ -42,7 +47,8 @@ def desktop_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, 
 @pytest.mark.parametrize(
     ('argv', 'expected'),
     [
-        ([], ['bootstrap']),
+        ([], ['bootstrap', 'rustdesk']),
+        (['--rustdesk-only'], ['rustdesk']),
         (['--init'], ['bootstrap', 'desktop']),
         (['--init', '--desktop-apps-only'], ['desktop']),
         (['--desktop-apps-only', '--dry-run'], ['preview']),
@@ -50,13 +56,23 @@ def desktop_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, 
         (['--scan-desktop-apps'], ['scan']),
     ],
 )
-def test_desktop_install_requires_explicit_init(
+def test_windows_desktop_modes(
     desktop_cli: tuple[Path, list[str]], argv: list[str], expected: list[str]
 ) -> None:
-    """Only --init installs desktops; preview, download, and scan remain independent."""
+    """Install RustDesk by default on Windows x64 and reserve the full catalog for --init."""
     root, calls = desktop_cli
     assert cli.main(argv, repo_root=root) == 0
     assert calls == expected
+
+
+def test_windows_arm64_skips_default_rustdesk(
+    desktop_cli: tuple[Path, list[str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The Windows catalog only provides an x64 RustDesk MSI."""
+    root, calls = desktop_cli
+    monkeypatch.setattr(cli, 'detect_platform', lambda **kwargs: PlatformInfo('windows', 'arm64'))
+    assert cli.main([], repo_root=root) == 0
+    assert calls == ['bootstrap']
 
 
 @pytest.mark.parametrize(
@@ -82,23 +98,25 @@ def test_invalid_init_modes_have_no_side_effects(desktop_cli: tuple[Path, list[s
     assert calls == []
 
 
+@pytest.mark.parametrize('argv', [[], ['--init']])
 def test_failed_bootstrap_does_not_start_desktop_install(
-    desktop_cli: tuple[Path, list[str]], monkeypatch: pytest.MonkeyPatch
+    desktop_cli: tuple[Path, list[str]], monkeypatch: pytest.MonkeyPatch, argv: list[str]
 ) -> None:
     """Stop initialization before desktop restoration if the platform setup fails."""
     root, calls = desktop_cli
     monkeypatch.setattr(cli, 'run_windows_install', lambda ctx: 3)
-    assert cli.main(['--init'], repo_root=root) == 3
+    assert cli.main(argv, repo_root=root) == 3
     assert calls == []
 
 
-def test_desktop_failure_is_returned_from_init(
-    desktop_cli: tuple[Path, list[str]], monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize('argv', [[], ['--init']])
+def test_desktop_failure_is_returned_from_bootstrap(
+    desktop_cli: tuple[Path, list[str]], monkeypatch: pytest.MonkeyPatch, argv: list[str]
 ) -> None:
     """A failed desktop restore makes the overall initialization fail visibly."""
     root, calls = desktop_cli
     monkeypatch.setattr(cli, 'restore_apps', lambda ctx, **kwargs: 1)
-    assert cli.main(['--init'], repo_root=root) == 1
+    assert cli.main(argv, repo_root=root) == 1
     assert calls == ['bootstrap']
 
 

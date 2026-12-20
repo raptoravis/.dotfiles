@@ -170,7 +170,7 @@ def main(argv: list[str] | None = None, *, repo_root: Path | None = None) -> int
 
 
 def _run_platform_mode(ctx: InstallContext, args: argparse.Namespace) -> int:
-    """Bootstrap the host, then restore Linux WeType and RustDesk or the full catalog with --init."""
+    """Bootstrap the host, then restore platform defaults or the full catalog with --init."""
     if args.rustdesk_only:
         return restore_apps(ctx, dry_run=False, download_only=False, app_ids=['rustdesk'])
 
@@ -187,6 +187,8 @@ def _run_platform_mode(ctx: InstallContext, args: argparse.Namespace) -> int:
         return result
     if args.init:
         return restore_apps(ctx, dry_run=False, download_only=False, app_ids=[])
+    if ctx.platform.is_windows and ctx.platform.arch == 'x64':
+        return restore_apps(ctx, dry_run=False, download_only=False, app_ids=['rustdesk'])
     if ctx.platform.is_linux and not ctx.platform.is_wsl and ctx.platform.arch in {'x64', 'arm64'}:
         return restore_apps(ctx, dry_run=False, download_only=False, app_ids=['wetype', 'rustdesk'])
     return 0
