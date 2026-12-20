@@ -16,6 +16,7 @@ from pathlib import Path
 
 from .context import InstallContext
 from .fcitx5 import configure_fcitx_login, configure_wetype
+from .linux_user_apps import install_user_deb
 from .shell import cmd_exists, http_download, preferred_powershell, run_cmd, sha256_file
 
 
@@ -904,8 +905,10 @@ def _linux_installed_source(ctx: InstallContext, spec: dict, brew_cache: dict[st
     if spec.get('system_provided'):
         return 'provided by system'
     binary = spec.get('binary')
-    if binary and (cmd_exists(binary, ctx) or (ctx.local_bin / binary).is_file()):
-        return 'already installed'
+    if binary:
+        launcher = ctx.local_bin / binary
+        if cmd_exists(binary, ctx) or (launcher.is_file() and os.access(launcher, os.X_OK)):
+            return 'already installed'
     if spec.get('flatpak') and cmd_exists('flatpak', ctx) and run_cmd(['flatpak', 'info', spec['flatpak']], ctx).ok:
         return 'already installed (Flatpak)'
     for pkg in spec.get('deb_packages') or ():
@@ -920,19 +923,26 @@ def _linux_installed_source(ctx: InstallContext, spec: dict, brew_cache: dict[st
     return None
 
 
-def _install_via_apt(ctx: InstallContext, app_id: str, package: str) -> bool:
-    if not cmd_exists('apt-get', ctx):
-        return False
-    ctx.log(f'RESTORE {app_id}: apt-get install {package}')
-    res = run_cmd(
-        ['sudo', 'apt-get', 'install', '-y', package],
-        ctx,
-        env={'DEBIAN_FRONTEND': 'noninteractive'},
-        capture=False,
-    )
-    if res.ok:
+def _install_via_apt(ctx: InstallContext, app_id: str, package: str | Path, binary: str = '') -> bool:
+    if not ctx.sudo_unavailable and cmd_exists('apt-get', ctx) and cmd_exists('sudo', ctx):
+        ctx.log(f'RESTORE {app_id}: apt-get install {package}')
+        result = run_cmd(
+            ['sudo', 'apt-get', 'install', '-y', str(package)],
+            ctx,
+            env={'DEBIAN_FRONTEND': 'noninteractive'},
+            capture=False,
+        )
+        if result.ok:
+            return True
+        # sudo returns 1 for denied elevation. APT reports package errors with status 100.
+        if result.returncode not in {1, 127}:
+            raise RuntimeError(f'apt-get install {package} failed (exit {result.returncode})')
+        ctx.sudo_unavailable = True
+    if not binary:
+        raise RuntimeError(f'{app_id} requires a system installation with sudo and apt-get')
+    if isinstance(package, Path) or cmd_exists('apt-get', ctx):
+        install_user_deb(ctx, app_id, binary, package)
         return True
-    ctx.warn(f'{app_id}: apt-get install {package} failed (exit {res.returncode})')
     return False
 
 
@@ -967,9 +977,10 @@ def _install_wetype(ctx: InstallContext, image: Path) -> None:
     if ctx.platform.arch == 'arm64' and not cmd_exists('patchelf', ctx):
         packages.append('patchelf')
     if build_plugin and cmd_exists('apt-get', ctx):
-        packages.extend(['build-essential', 'cmake', 'libfcitx5core-dev'])
+        packages.extend(pkg for pkg in ('build-essential', 'cmake', 'libfcitx5core-dev') if not _dpkg_installed(ctx, pkg))
     if packages and not (
-        cmd_exists('apt-get', ctx)
+        not ctx.sudo_unavailable
+        and cmd_exists('apt-get', ctx)
         and run_cmd(['sudo', 'apt-get', 'install', '-y', *packages], ctx, capture=False).ok
     ):
         raise RuntimeError(f'WeType requires: {", ".join(packages)}')
@@ -1015,19 +1026,10 @@ def _install_antigravity(ctx: InstallContext, archive: Path, binary: str) -> Non
     )
 
 
-def _install_linux_release_asset(ctx: InstallContext, spec: dict, downloaded: Path) -> None:
+def _install_linux_release_asset(ctx: InstallContext, spec: dict, downloaded: Path, *, app_id: str = '') -> None:
     name_low = downloaded.name.lower()
     if name_low.endswith('.deb'):
-        if not cmd_exists('apt-get', ctx):
-            raise RuntimeError(f'apt-get is required to install {downloaded.name}')
-        res = run_cmd(
-            ['sudo', 'apt-get', 'install', '-y', str(downloaded)],
-            ctx,
-            env={'DEBIAN_FRONTEND': 'noninteractive'},
-            capture=False,
-        )
-        if not res.ok:
-            raise RuntimeError(f'apt-get install {downloaded.name} failed (exit {res.returncode})')
+        _install_via_apt(ctx, app_id or spec.get('binary', downloaded.stem), downloaded, spec.get('binary', ''))
         return
     binary = spec.get('binary')
     if not binary:
@@ -1096,7 +1098,7 @@ def _restore_linux_one(
     if spec.get('flatpak'):
         _install_flatpak(ctx, spec['flatpak'])
         return
-    if spec.get('apt') and _install_via_apt(ctx, app_id, spec['apt']):
+    if spec.get('apt') and _install_via_apt(ctx, app_id, spec['apt'], spec.get('binary', '')):
         return
     if spec.get('brew_formula') and _install_via_brew(
         ctx, app_id, formula=spec['brew_formula'], ensured_taps=ensured_taps
@@ -1108,7 +1110,7 @@ def _restore_linux_one(
         if app_id == 'wetype':
             _install_wetype(ctx, downloaded)
         else:
-            _install_linux_release_asset(ctx, spec, downloaded)
+            _install_linux_release_asset(ctx, spec, downloaded, app_id=app_id)
         return
     raise RuntimeError(f'No available Linux package manager or release installer for {ctx.platform.arch}')
 

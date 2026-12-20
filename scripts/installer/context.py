@@ -173,6 +173,7 @@ class InstallContext:
     skip_xcode: bool = False
     set_hostname: str = ''
     use_color: bool = field(default_factory=_supports_color)
+    sudo_unavailable: bool = False
 
     # --- Logging helpers ---
 

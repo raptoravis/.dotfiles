@@ -252,18 +252,12 @@ def _install_apt_base_packages(ctx: InstallContext) -> bool:
             missing.append(pkg)
     if missing:
         ctx.log('Updating apt and installing missing base packages')
-        if not run_cmd(
-            ['sudo', 'env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', 'update', '-qq'], ctx, capture=False
-        ).ok:
-            ctx.err('Base package installation failed (apt-get update). Resolve the APT error and re-run.')
-            return False
-        if not run_cmd(
-            ['sudo', 'env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', 'install', '-y', '-qq', *missing],
-            ctx,
-            capture=False,
-        ).ok:
-            ctx.err('Base package installation failed. Resolve the APT error and re-run.')
-            return False
+        for args in (['update', '-qq'], ['install', '-y', '-qq', *missing]):
+            result = run_cmd(['sudo', 'env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', *args], ctx, capture=False)
+            if not result.ok:
+                ctx.sudo_unavailable = result.returncode in {1, 127}
+                ctx.err(f'Base package installation failed (apt-get {args[0]}, exit {result.returncode}).')
+                return False
     else:
         ctx.log('apt base packages already installed — skipping (no sudo)')
 

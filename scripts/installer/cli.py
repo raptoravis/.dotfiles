@@ -181,6 +181,9 @@ def _run_platform_mode(ctx: InstallContext, args: argparse.Namespace) -> int:
     else:
         result = run_linux_install(ctx)
     if result != 0:
+        if args.init and ctx.platform.is_linux and ctx.sudo_unavailable:
+            ctx.warn('System setup incomplete. Continuing with user-level desktop apps.')
+            restore_apps(ctx, dry_run=False, download_only=False, app_ids=[])
         return result
     if args.init:
         return restore_apps(ctx, dry_run=False, download_only=False, app_ids=[])

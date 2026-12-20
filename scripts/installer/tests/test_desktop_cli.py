@@ -161,3 +161,20 @@ def test_scan_desktop_apps_remains_windows_only(
     monkeypatch.setattr(cli, 'detect_platform', lambda **kwargs: PlatformInfo(os_name=os_name, arch='x64'))
     with pytest.raises(SystemExit, match='2'):
         cli.main(['--scan-desktop-apps'], repo_root=tmp_path)
+
+
+@pytest.mark.parametrize(('exit_code', 'expected'), [(1, [[]]), (127, [[]]), (100, [])])
+def test_linux_init_after_base_package_failure(
+    monkeypatch: pytest.MonkeyPatch, exit_code: int, expected: list[list[str]]
+) -> None:
+    """Continue user installations only on denied sudo and preserve the bootstrap failure."""
+    from scripts.installer import platform_linux
+    from scripts.installer.shell import CmdResult
+
+    calls = []
+    monkeypatch.setattr(cli, 'detect_platform', lambda **kwargs: PlatformInfo('linux', 'x64'))
+    monkeypatch.setattr(platform_linux, 'run_cmd', lambda *args, **kwargs: CmdResult(exit_code))
+    monkeypatch.setattr(cli, 'run_linux_install', lambda ctx: int(not platform_linux._install_apt_base_packages(ctx)))
+    monkeypatch.setattr(cli, 'restore_apps', lambda ctx, **kwargs: calls.append(kwargs['app_ids']))
+    assert cli.main(['--init', '--proxy-url', '']) == 1
+    assert calls == expected

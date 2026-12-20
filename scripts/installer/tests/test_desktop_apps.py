@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.installer import desktop_apps, platform_windows
+from scripts.installer import desktop_apps, linux_user_apps, platform_windows
 from scripts.installer.context import InstallContext, PlatformInfo
 from scripts.installer.shell import CmdResult
 
@@ -497,6 +497,99 @@ def _unix_context(tmp_path: Path, os_name: str, arch: str, apps: list[dict]) -> 
     )
 
 
+@pytest.mark.parametrize('app_id', ['antigravity-tools', 'dbx', 'claude-desktop'])
+def test_linux_skips_user_launcher_outside_path(tmp_path: Path, app_id: str) -> None:
+    """Only a working executable symlink should suppress installation outside PATH."""
+    catalog = desktop_apps.load_catalog(Path(__file__).resolve().parents[3])
+    app = next(app for app in catalog if app['id'] == app_id)
+    ctx = _unix_context(tmp_path, 'linux', 'x64', [app])
+    ctx.env['PATH'] = str(tmp_path / 'empty')
+    ctx.local_bin.mkdir(parents=True)
+    target = tmp_path / app_id
+    (ctx.local_bin / app_id).symlink_to(target)
+    assert desktop_apps._linux_installed_source(ctx, app['linux'], {}) is None
+    target.touch(mode=0o644)
+    assert desktop_apps._linux_installed_source(ctx, app['linux'], {}) is None
+    target.chmod(0o755)
+    assert desktop_apps._linux_installed_source(ctx, app['linux'], {}) == 'already installed'
+
+
+@pytest.mark.parametrize('sudo_present', [False, True])
+def test_linux_deb_user_fallback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sudo_present: bool) -> None:
+    """Handle missing sudo and denied elevation, including a relocated /opt symlink."""
+    ctx = _unix_context(tmp_path, 'linux', 'x64', [])
+    spec = {'binary': 'demo'}
+    monkeypatch.setattr(desktop_apps, 'cmd_exists', lambda cmd, ctx: cmd == 'apt-get' or (cmd == 'sudo' and sudo_present))
+    sudo_calls = []
+
+    def sudo(argv: list[str], *args: object, **kwargs: object) -> CmdResult:
+        sudo_calls.append(argv)
+        return CmdResult(1)
+
+    def extract(argv: list[str], *args: object, **kwargs: object) -> CmdResult:
+        assert argv[:2] == ['dpkg-deb', '-x']
+        root = Path(argv[-1])
+        exe = root / 'opt/Demo/demo'
+        exe.parent.mkdir(parents=True)
+        exe.touch(mode=0o755)
+        (root / 'usr/bin').mkdir(parents=True)
+        (root / 'usr/bin/demo').symlink_to('/opt/Demo/demo')
+        entry = root / 'usr/share/applications/demo.desktop'
+        entry.parent.mkdir(parents=True)
+        entry.write_text('Exec=/opt/Demo/demo %U\n')
+        return CmdResult(0)
+
+    monkeypatch.setattr(desktop_apps, 'run_cmd', sudo)
+    monkeypatch.setattr(linux_user_apps, 'run_cmd', extract)
+    desktop_apps._install_linux_release_asset(ctx, spec, tmp_path / 'demo.deb', app_id='demo')
+    assert len(sudo_calls) == int(sudo_present)
+    assert (ctx.local_bin / 'demo').resolve() == tmp_path / '.local/opt/demo/opt/Demo/demo'
+    assert (tmp_path / '.local/share/applications/demo.desktop').read_text() == f'Exec="{ctx.local_bin}/demo" %U\n'
+    assert desktop_apps._linux_installed_source(ctx, spec, {}) == 'already installed'
+
+
+def test_linux_user_fallback_limits(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep APT failures visible and leave privileged services and existing files alone."""
+    ctx = _unix_context(tmp_path, 'linux', 'x64', [])
+    monkeypatch.setattr(desktop_apps, 'cmd_exists', lambda *args: True)
+    monkeypatch.setattr(desktop_apps, 'run_cmd', lambda *args, **kwargs: CmdResult(100))
+    with pytest.raises(RuntimeError, match='exit 100'):
+        desktop_apps._install_via_apt(ctx, 'redis', 'redis-server', 'redis-server')
+    monkeypatch.setattr(desktop_apps, 'cmd_exists', lambda *args: False)
+    with pytest.raises(RuntimeError, match='requires a system installation'):
+        desktop_apps._install_via_apt(ctx, 'uu-remote', tmp_path / 'uu.deb')
+    ctx.local_bin.mkdir(parents=True)
+    (ctx.local_bin / 'dbx').write_text('keep')
+    with pytest.raises(RuntimeError, match='Refusing to overwrite'):
+        desktop_apps._install_via_apt(ctx, 'dbx', tmp_path / 'dbx.deb', 'dbx')
+    assert (ctx.local_bin / 'dbx').read_text() == 'keep'
+
+
+def test_linux_apt_user_download(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Download Redis and missing runtime dependencies without installing system packages."""
+    ctx = _unix_context(tmp_path, 'linux', 'x64', [])
+    monkeypatch.setattr(desktop_apps, 'cmd_exists', lambda cmd, ctx: cmd == 'apt-get')
+
+    def run(argv: list[str], *args: object, **kwargs: object) -> CmdResult:
+        if argv[:2] == ['apt-get', '-s']:
+            return CmdResult(0, 'Inst libfoo (1.0)\nInst redis-server (1.0)')
+        if argv[:2] == ['apt-get', 'download']:
+            assert argv[2:] == ['libfoo', 'redis-server', 'redis-tools']
+            (kwargs['cwd'] / 'redis.deb').touch()
+        else:
+            assert argv[:2] == ['dpkg-deb', '-x']
+            folder = Path(argv[-1]) / 'usr/bin'
+            folder.mkdir(parents=True)
+            for name in ('redis-server', 'redis-cli'):
+                (folder / name).touch(mode=0o755)
+        return CmdResult(0)
+
+    monkeypatch.setattr(linux_user_apps, 'run_cmd', run)
+    assert desktop_apps._install_via_apt(ctx, 'redis', 'redis-server', 'redis-server')
+    assert 'usr/bin/redis-cli' in (ctx.local_bin / 'redis-cli').read_text()
+    assert desktop_apps._linux_installed_source(ctx, {'binary': 'redis-server'}, {}) == 'already installed'
+
+
 def test_mac_prefers_homebrew_with_custom_tap_and_skips_installed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -658,7 +751,7 @@ def test_linux_apt_deb_binary_tar_and_system_provided(tmp_path: Path, monkeypatc
             return CmdResult(1)
         return CmdResult(0)
 
-    monkeypatch.setattr(desktop_apps, 'cmd_exists', lambda cmd, ctx=None: cmd in {'apt-get', 'dpkg-query'})
+    monkeypatch.setattr(desktop_apps, 'cmd_exists', lambda cmd, ctx=None: cmd in {'apt-get', 'dpkg-query', 'sudo'})
     monkeypatch.setattr(desktop_apps, 'http_download', download)
     monkeypatch.setattr(desktop_apps, 'run_cmd', run)
 

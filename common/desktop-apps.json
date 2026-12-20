@@ -54,6 +54,7 @@
         }
       },
       "linux": {
+        "binary": "orca-ide",
         "deb_packages": [
           "orca-ide",
           "orca"
@@ -123,6 +124,7 @@
         }
       },
       "linux": {
+        "binary": "multica-desktop",
         "deb_packages": [
           "multica-desktop",
           "multica"
@@ -241,6 +243,7 @@
         }
       },
       "linux": {
+        "binary": "winc",
         "deb_packages": [
           "winc"
         ],
@@ -311,6 +314,7 @@
         }
       },
       "linux": {
+        "binary": "antigravity-tools",
         "deb_packages": [
           "antigravity-tools"
         ],
@@ -380,6 +384,7 @@
         }
       },
       "linux": {
+        "binary": "clash-verge",
         "deb_packages": [
           "clash-verge"
         ],
@@ -503,6 +508,7 @@
         }
       },
       "linux": {
+        "binary": "dbx",
         "deb_packages": [
           "dbx"
         ],
@@ -1295,6 +1301,7 @@
         ]
       },
       "linux": {
+        "binary": "chatgpt",
         "deb_packages": [
           "chatgpt"
         ],
@@ -1336,6 +1343,7 @@
         "brew_cask": "claude"
       },
       "linux": {
+        "binary": "claude-desktop",
         "deb_packages": [
           "claude-desktop"
         ],
