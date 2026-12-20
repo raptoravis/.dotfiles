@@ -45,6 +45,52 @@ def test_codex_does_not_reinstall_for_unrelated_results(
     agents._install_codex(ctx)
 
 
+@pytest.mark.parametrize('scenario', ['off_path', 'missing_shim', 'missing_binary', 'unknown'])
+def test_windows_codex_missing_from_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], scenario: str
+) -> None:
+    """Use the actual npm prefix for later steps and only repair confirmed missing files."""
+    ctx = _make_ctx(tmp_path, os_name='windows')
+    prefix = tmp_path / 'npm prefix'
+    root = prefix / 'node_modules'
+    package = root / '@openai' / 'codex'
+    package.mkdir(parents=True)
+    launcher = prefix / 'codex.cmd'
+    if scenario != 'unknown':
+        (package / 'package.json').write_text('{"name":"@openai/codex","version":"0.178.0"}', encoding='utf-8')
+    if scenario != 'missing_shim':
+        launcher.touch()
+
+    commands = []
+
+    def run(argv: list[str], *_: object, **kwargs: object) -> CmdResult:
+        commands.append(argv)
+        if argv == ['npm', 'root', '-g']:
+            return CmdResult(0, str(root))
+        if argv == ['npm', 'install', '-g', '--include=optional', '@openai/codex@0.178.0']:
+            launcher.touch()
+            return CmdResult(0)
+        assert argv == ['codex', '--version']
+        assert ctx.env['PATH'] == str(prefix)
+        assert launcher.is_file()
+        if scenario == 'missing_binary' and commands.count(argv) == 1:
+            return CmdResult(1, '', 'Missing optional dependency @openai/codex-win32-x64')
+        return CmdResult(0, 'codex-cli 0.178.0')
+
+    monkeypatch.setattr(agents, 'npm_install_if_stale', lambda *_: True)
+    monkeypatch.setattr(agents, 'cmd_exists', lambda *_: False)
+    monkeypatch.setattr(agents, 'run_cmd', run)
+    agents._install_codex(ctx)
+    assert [cmd[1] for cmd in commands] == {
+        'off_path': ['root', '--version'],
+        'missing_shim': ['root', 'install', '--version'],
+        'missing_binary': ['root', '--version', 'install', '--version'],
+        'unknown': ['root'],
+    }[scenario]
+    assert ctx.env['PATH'] == ('' if scenario == 'unknown' else str(prefix))
+    assert ('[warn]' in capsys.readouterr().out) == (scenario == 'unknown')
+
+
 @pytest.mark.parametrize('outcome', ['success', 'unknown', 'npm_failure', 'still_missing'])
 def test_codex_repairs_missing_platform_dependency_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], outcome: str

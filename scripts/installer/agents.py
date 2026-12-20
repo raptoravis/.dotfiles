@@ -66,34 +66,63 @@ _NPM_LAUNCHER_VER_RE = re.compile(r'@([^@\s]+)$')
 # ---------------------------------------------------------------------------
 
 
-def _install_codex(ctx: InstallContext) -> None:
-    """Check the launcher even when npm preserves the installed version."""
-    pkg = '@openai/codex'
-    npm_install_if_stale(ctx, pkg, 'Codex CLI')
-    probe = run_cmd(['codex', '--version'], ctx, timeout=30)
-    if probe.ok:
-        return
-    if 'Missing optional dependency @openai/codex-' not in probe.stderr:
-        ctx.warn(f'Codex CLI check failed: {probe.stderr.strip()}')
-        return
-
-    # npm may succeed even if the platform binary failed to download.
-    root = run_cmd(['npm', 'root', '-g'], ctx, timeout=30)
-    version = installed_state(root.stdout.strip(), pkg) if root.ok else 'unknown'
-    if version in {'missing', 'unknown'}:
-        ctx.warn('Codex platform dependency missing; cannot verify global npm version, skipping repair')
-        return
-
-    ctx.log(f'Repairing missing Codex platform dependency for {pkg}@{version}')
-    repair = run_cmd(['npm', 'install', '-g', '--include=optional', f'{pkg}@{version}'], ctx)
+def _repair_codex(ctx: InstallContext, version: str, *, launcher: Path | None = None) -> None:
+    """Restore a missing npm launcher or platform binary without upgrading Codex."""
+    target = f'@openai/codex@{version}'
+    missing = 'codex.cmd' if launcher else 'platform dependency'
+    ctx.log(f'Repairing missing Codex {missing} for {target}')
+    repair = run_cmd(['npm', 'install', '-g', '--include=optional', target], ctx)
     if not repair.ok:
         ctx.warn(f'Codex CLI repair failed: {repair.stderr.strip()}')
         return
+    if launcher:
+        if not launcher.is_file():
+            ctx.warn(f'Codex CLI launcher still missing after repair: {launcher}')
+            return
+        prepend_path(ctx, launcher.parent)
     check = run_cmd(['codex', '--version'], ctx, timeout=30)
     if not check.ok:
         ctx.warn(f'Codex CLI still unavailable after repair: {check.stderr.strip()}')
         return
     ctx.log(f'Codex CLI repaired: {check.stdout.strip()}')
+
+
+def _codex_missing_platform_dependency(ctx: InstallContext) -> bool:
+    """Only the npm launcher's explicit missing-binary error warrants a reinstall."""
+    probe = run_cmd(['codex', '--version'], ctx, timeout=30)
+    if not probe.ok:
+        if 'Missing optional dependency @openai/codex-' in probe.stderr:
+            return True
+        ctx.warn(f'Codex CLI check failed: {probe.stderr.strip()}')
+    return False
+
+
+def _install_codex(ctx: InstallContext) -> None:
+    """Check the launcher even when npm preserves the installed version."""
+    pkg = '@openai/codex'
+    npm_install_if_stale(ctx, pkg, 'Codex CLI')
+    off_path = ctx.platform.is_windows and not cmd_exists('codex', ctx)
+    if not off_path and not _codex_missing_platform_dependency(ctx):
+        return
+
+    root = run_cmd(['npm', 'root', '-g'], ctx, timeout=30)
+    version = installed_state(root.stdout.strip(), pkg) if root.ok else 'unknown'
+    if version in {'missing', 'unknown'}:
+        reason = 'Codex CLI not on PATH' if off_path else 'Codex platform dependency missing'
+        ctx.warn(f'{reason}; cannot verify global npm version, skipping repair')
+        return
+
+    if off_path:
+        # Windows npm puts launchers next to node_modules, including under custom Scoop prefixes.
+        launcher = Path(root.stdout.strip()).parent / 'codex.cmd'
+        if not launcher.is_file():
+            _repair_codex(ctx, version, launcher=launcher)
+            return
+        prepend_path(ctx, launcher.parent)
+        ctx.log(f'Using npm launcher for this install: {launcher}')
+        if not _codex_missing_platform_dependency(ctx):
+            return
+    _repair_codex(ctx, version)
 
 
 def install_ai_clis_only(ctx: InstallContext) -> None:
