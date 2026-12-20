@@ -856,7 +856,7 @@ def test_wetype_rejects_modified_source(tmp_path: Path, monkeypatch: pytest.Monk
 
 
 @pytest.mark.parametrize('installed', [True, False])
-def test_wetype_configures_default_on_install_and_rerun(
+def test_wetype_starts_in_keyboard_mode_on_install_and_rerun(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, installed: bool
 ) -> None:
     """Both a fresh install and a skipped download configure Fcitx 5 exactly once."""
@@ -881,7 +881,7 @@ def test_wetype_configures_default_on_install_and_rerun(
     assert 'DefaultIM=wetype-im' in profile
     assert 'Name=keyboard-us' in profile
     assert 'Name=wetype-im' in profile
-    assert '[Behavior]\nActiveByDefault=True' in (root / 'config').read_text()
+    assert '[Behavior]\nActiveByDefault=False' in (root / 'config').read_text()
 
 
 def test_wetype_preserves_groups_layout_and_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -897,7 +897,7 @@ def test_wetype_preserves_groups_layout_and_config(tmp_path: Path, monkeypatch: 
         '[Groups/1/Items/0]\nName=keyboard-de\n[Groups/1/Items/1]\nName=pinyin\n'
         '[GroupOrder]\n0=Work\n1=Other\n'
     )
-    original = '# custom\n[Hotkey/TriggerKeys]\n0=Control+space\n[Behavior]\nActiveByDefault=False\nShareInputState=All\n'
+    original = '# custom\n[Hotkey/TriggerKeys]\n0=Control+space\n[Behavior]\nActiveByDefault=True\nShareInputState=All\n'
     config.write_text(original)
     desktop_apps.configure_wetype(ctx)
     updated = profile.read_text()
@@ -906,9 +906,10 @@ def test_wetype_preserves_groups_layout_and_config(tmp_path: Path, monkeypatch: 
     assert 'Name=keyboard-de' in updated
     assert 'Name=pinyin' in updated
     assert '[Groups/1/Items/2]\nName=wetype-im' in updated
-    assert config.read_text() == original.replace('False', 'True')
+    assert config.read_text() == original.replace('True', 'False')
     desktop_apps.configure_wetype(ctx)
     assert profile.read_text() == updated
+    assert config.read_text() == original.replace('True', 'False')
 
 
 def test_linux_flatpak_restore(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

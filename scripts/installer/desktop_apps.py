@@ -1151,7 +1151,7 @@ def _restore_linux_apps(
                 )
             if app['id'] == 'wetype' and not download_only:
                 if dry_run:
-                    ctx.log('PLAN wetype: select Fcitx 5 at login and enable 微信拼音 by default')
+                    ctx.log('PLAN wetype: start Fcitx 5 in keyboard mode at login with WeType available')
                 else:
                     configure_wetype(ctx)
                     configure_fcitx_login(ctx)

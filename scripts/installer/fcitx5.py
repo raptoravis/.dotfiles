@@ -74,20 +74,20 @@ def _save(path: Path, original: str, sections: dict[str, str]) -> bool:
 
 
 def configure_wetype(ctx: InstallContext) -> None:
-    """Enable WeType by default for new input contexts and retain the keyboard toggle."""
+    """Start new input contexts in keyboard mode and keep WeType available on toggle."""
     root = Path(ctx.env.get('FCITX_CONFIG_HOME') or ctx.xdg_config_home / 'fcitx5')
     profile, config = root / 'profile', root / 'config'
     old_profile = profile.read_text(encoding='utf-8') if profile.exists() else ''
     old_config = config.read_text(encoding='utf-8') if config.exists() else ''
     groups, settings = _sections(old_profile), _sections(old_config)
     _set_default_group(groups)
-    settings['Behavior'] = _set(settings.get('Behavior', ''), 'ActiveByDefault', 'True')
+    settings['Behavior'] = _set(settings.get('Behavior', ''), 'ActiveByDefault', 'False')
     changed = _save(profile, old_profile, groups)
     changed |= _save(config, old_config, settings)
     if changed:
         if cmd_exists('fcitx5-remote', ctx):
             run_cmd(['fcitx5-remote', '-r'], ctx, timeout=5)
-        ctx.log('WeType is the Fcitx 5 default. Restart Fcitx 5 or sign in again if needed.')
+        ctx.log('Fcitx 5 starts in keyboard mode. Toggle input methods to use WeType.')
 
 
 def _write_login_file(path: Path, text: str) -> bool:
