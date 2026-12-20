@@ -76,9 +76,9 @@ Flameshot uses APT on native Linux and a SHA-256-verified [official DMG](https:/
 
 When `sudo` is missing or denies access, the Linux desktop installer extracts supported Debian packages with `dpkg-deb` into `~/.local/opt/<app-id>` and adds launchers under `~/.local/bin`. It uses the current APT index for Redis, 7-Zip and Flameshot. User installations do not register system packages, run maintainer scripts or start services. UU Remote, missing Flatpak or Fcitx system dependencies, and other system setup steps still require administrator access. If the base package step cannot obtain privileges, `--init` continues with desktop apps and returns a nonzero status to signal incomplete system setup.
 
-The regular bootstrap installs [RustDesk](https://rustdesk.com/) on Windows x64 and native Debian-based Linux x64 and ARM64 hosts. Windows uses the MSI installer and may prompt for administrator approval. Linux installs enable and start `rustdesk.service`. WSL skips RustDesk.
+The regular bootstrap installs [RustDesk](https://rustdesk.com/) on Windows x64, macOS (Intel and Apple Silicon) and native Debian-based Linux (x64 and ARM64). Windows uses the MSI installer and may prompt for administrator approval. macOS installs `RustDesk.app` in `/Applications` from the SHA-256-verified DMG for the host architecture. Linux installs enable and start `rustdesk.service`. WSL skips RustDesk.
 
-To install RustDesk separately, run `python install.py --rustdesk-only` on Windows or `python3 install.py --rustdesk-only` on Linux. On Arch x86_64 use the standalone command because the full Linux bootstrap requires APT.
+To install RustDesk separately, run `python install.py --rustdesk-only` on Windows or `python3 install.py --rustdesk-only` on macOS or Linux. On Arch x86_64 use the standalone command because the full Linux bootstrap requires APT.
 
 On native x86_64 and ARM64 Linux, the regular bootstrap also installs the unofficial [WeType integration](https://github.com/yu1745/wetype-ime-linux) and starts Fcitx 5 in keyboard mode at login. Use the input method shortcut to switch to 微信拼音. Sign out and back in for desktop applications to inherit the input settings. To apply only these changes, run `python3 install.py --init --desktop-apps-only --app wetype`.
 

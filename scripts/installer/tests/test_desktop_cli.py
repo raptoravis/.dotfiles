@@ -120,11 +120,19 @@ def test_desktop_failure_is_returned_from_bootstrap(
     assert calls == ['bootstrap']
 
 
-@pytest.mark.parametrize('os_name', ['mac', 'linux'])
+@pytest.mark.parametrize(
+    ('platform', 'defaults'),
+    [
+        (PlatformInfo('mac', 'x64'), ['rustdesk']),
+        (PlatformInfo('mac', 'arm64'), ['rustdesk']),
+        (PlatformInfo('linux', 'arm64'), ['wetype', 'rustdesk']),
+    ],
+)
 @pytest.mark.parametrize(
     ('argv', 'expected'),
     [
-        ([], ['bootstrap']),
+        ([], None),
+        (['--rustdesk-only'], ['rustdesk']),
         (['--init'], ['bootstrap', 'desktop']),
         (['--init', '--desktop-apps-only'], ['desktop']),
         (['--desktop-apps-only', '--dry-run'], ['preview']),
@@ -132,21 +140,25 @@ def test_desktop_failure_is_returned_from_bootstrap(
     ],
 )
 def test_mac_and_linux_support_init_desktop_restore(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, os_name: str, argv: list[str], expected: list[str]
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    platform: PlatformInfo,
+    defaults: list[str],
+    argv: list[str],
+    expected: list[str] | None,
 ) -> None:
-    """Allow --init and --desktop-apps-only on macOS and Linux while gating --scan-desktop-apps."""
+    """Keep platform defaults separate from full catalog and standalone installs."""
     (tmp_path / '.dotter').mkdir()
     (tmp_path / '.dotter' / 'global.toml').write_text('[common.files]\n', encoding='utf-8')
     calls: list[str] = []
     monkeypatch.setattr(cli, 'os', SimpleNamespace(name='posix', environ={}))
-    monkeypatch.setattr(cli, 'detect_platform', lambda **kwargs: PlatformInfo(os_name=os_name, arch='arm64'))
+    monkeypatch.setattr(cli, 'detect_platform', lambda **kwargs: platform)
     monkeypatch.setattr(cli, 'configure_session_proxy_env', lambda *args, **kwargs: False)
     monkeypatch.setattr(cli, 'run_mac_install', lambda ctx: (calls.append('bootstrap'), 0)[1])
     monkeypatch.setattr(cli, 'run_linux_install', lambda ctx: (calls.append('bootstrap'), 0)[1])
 
     def restore(ctx: InstallContext, *, dry_run: bool, download_only: bool, app_ids: list[str]) -> int:
         if app_ids:
-            assert app_ids == ['wetype', 'rustdesk']
             assert not dry_run
             assert not download_only
             calls.extend(app_ids)
@@ -156,7 +168,7 @@ def test_mac_and_linux_support_init_desktop_restore(
 
     monkeypatch.setattr(cli, 'restore_apps', restore)
     assert cli.main(argv, repo_root=tmp_path) == 0
-    assert calls == (['bootstrap', 'wetype', 'rustdesk'] if os_name == 'linux' and not argv else expected)
+    assert calls == (['bootstrap', *defaults] if expected is None else expected)
 
 
 @pytest.mark.parametrize('platform', [PlatformInfo('linux', 'x64', is_wsl=True), PlatformInfo('linux', 'riscv64')])

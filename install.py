@@ -2,7 +2,7 @@
 """Unified cross-platform dotfiles bootstrap entry point (Windows / macOS / Linux / WSL2).
 
 Usage:
-    python install.py                         # bootstrap (RustDesk on Windows x64 and native Linux, WeType on native Linux)
+    python install.py                         # bootstrap with RustDesk on Windows x64, macOS and native Linux
     python install.py --init                  # initial setup, including desktop apps (Win / macOS / Linux)
     python3 install.py --uninstallagents      # uninstall all AI agent CLIs & configs
     python3 install.py --ai-clis-only         # AI coding CLIs only (cargo make)

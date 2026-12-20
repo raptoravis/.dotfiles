@@ -187,7 +187,9 @@ def _run_platform_mode(ctx: InstallContext, args: argparse.Namespace) -> int:
         return result
     if args.init:
         return restore_apps(ctx, dry_run=False, download_only=False, app_ids=[])
-    if ctx.platform.is_windows and ctx.platform.arch == 'x64':
+    if (ctx.platform.is_windows and ctx.platform.arch == 'x64') or (
+        ctx.platform.is_mac and ctx.platform.arch in {'x64', 'arm64'}
+    ):
         return restore_apps(ctx, dry_run=False, download_only=False, app_ids=['rustdesk'])
     if ctx.platform.is_linux and not ctx.platform.is_wsl and ctx.platform.arch in {'x64', 'arm64'}:
         return restore_apps(ctx, dry_run=False, download_only=False, app_ids=['wetype', 'rustdesk'])

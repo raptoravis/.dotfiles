@@ -29,8 +29,8 @@ python3 install.py --init --desktop-apps-only --app orca --app multica
 python3 install.py --desktop-apps-only --download-only
 ```
 
-普通 `install.py` 在 Windows x64 上默认安装 RustDesk，在原生 Debian 系 Linux（x64、ARM64）上默认安装微信输入法和 RustDesk。WSL 跳过这两项。
-Windows 上也可以用 `python install.py --rustdesk-only` 单独安装 RustDesk，安装 MSI 时可能需要管理员授权。
+普通 `install.py` 在 Windows x64、macOS（Intel 和 Apple Silicon）及原生 Debian 系 Linux（x64、ARM64）上默认安装 RustDesk。原生 Linux 还会安装微信输入法。WSL 跳过这两项。
+单独安装 RustDesk 时，Windows 运行 `python install.py --rustdesk-only`，macOS 和 Linux 运行 `python3 install.py --rustdesk-only`。
 
 Windows / macOS / Linux 下 `install.py --init` 均先运行各自平台的基础配置，成功后再安装清单中缺失且支持当前平台与架构的软件。
 使用 `--desktop-apps-only` 执行安装时必须传入 `--init`。
