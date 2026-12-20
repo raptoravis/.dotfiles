@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
+import shlex
 import tarfile
 from pathlib import Path
 
@@ -498,7 +500,7 @@ def _unix_context(tmp_path: Path, os_name: str, arch: str, apps: list[dict]) -> 
 
 
 @pytest.mark.parametrize('app_id', ['antigravity-tools', 'dbx', 'claude-desktop'])
-def test_linux_skips_user_launcher_outside_path(tmp_path: Path, app_id: str) -> None:
+def test_linux_skips_user_launcher_outside_path(tmp_path: Path, app_id: str, monkeypatch: pytest.MonkeyPatch) -> None:
     """Only a working executable symlink should suppress installation outside PATH."""
     catalog = desktop_apps.load_catalog(Path(__file__).resolve().parents[3])
     app = next(app for app in catalog if app['id'] == app_id)
@@ -506,10 +508,18 @@ def test_linux_skips_user_launcher_outside_path(tmp_path: Path, app_id: str) -> 
     ctx.env['PATH'] = str(tmp_path / 'empty')
     ctx.local_bin.mkdir(parents=True)
     target = tmp_path / app_id
-    (ctx.local_bin / app_id).symlink_to(target)
+    launcher = ctx.local_bin / app_id
+    launcher.symlink_to(target)
     assert desktop_apps._linux_installed_source(ctx, app['linux'], {}) is None
     target.touch(mode=0o644)
-    assert desktop_apps._linux_installed_source(ctx, app['linux'], {}) is None
+    with monkeypatch.context() as patch:
+        if os.name == 'nt':
+            # Windows ignores Unix execute bits. Simulate only the denied execute check.
+            access = os.access
+            patch.setattr(
+                os, 'access', lambda path, mode: (path, mode) != (launcher, os.X_OK) and access(path, mode)
+            )
+        assert desktop_apps._linux_installed_source(ctx, app['linux'], {}) is None
     target.chmod(0o755)
     assert desktop_apps._linux_installed_source(ctx, app['linux'], {}) == 'already installed'
 
@@ -543,8 +553,10 @@ def test_linux_deb_user_fallback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(linux_user_apps, 'run_cmd', extract)
     desktop_apps._install_linux_release_asset(ctx, spec, tmp_path / 'demo.deb', app_id='demo')
     assert len(sudo_calls) == int(sudo_present)
-    assert (ctx.local_bin / 'demo').resolve() == tmp_path / '.local/opt/demo/opt/Demo/demo'
-    assert (tmp_path / '.local/share/applications/demo.desktop').read_text() == f'Exec="{ctx.local_bin}/demo" %U\n'
+    launcher = ctx.local_bin / 'demo'
+    assert launcher.resolve() == tmp_path / '.local/opt/demo/opt/Demo/demo'
+    entry = tmp_path / '.local/share/applications/demo.desktop'
+    assert entry.read_text() == f'Exec="{launcher}" %U\n'
     assert desktop_apps._linux_installed_source(ctx, spec, {}) == 'already installed'
 
 
@@ -586,7 +598,8 @@ def test_linux_apt_user_download(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 
     monkeypatch.setattr(linux_user_apps, 'run_cmd', run)
     assert desktop_apps._install_via_apt(ctx, 'redis', 'redis-server', 'redis-server')
-    assert 'usr/bin/redis-cli' in (ctx.local_bin / 'redis-cli').read_text()
+    redis_cli = ctx.home / '.local/opt/redis/usr/bin/redis-cli'
+    assert f'exec {shlex.quote(str(redis_cli))} "$@"' in (ctx.local_bin / 'redis-cli').read_text().splitlines()
     assert desktop_apps._linux_installed_source(ctx, {'binary': 'redis-server'}, {}) == 'already installed'
 
 
