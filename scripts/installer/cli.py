@@ -10,7 +10,7 @@ from pathlib import Path
 from .agents import install_ai_clis_only, install_cua, uninstall_agents
 from .context import InstallContext, detect_platform
 from .desktop_apps import restore_apps, scan_apps
-from .platform_linux import install_tailremote, run_linux_install
+from .platform_linux import run_linux_install
 from .platform_mac import run_mac_install
 from .platform_windows import run_windows_install
 from .shell import configure_session_proxy_env
@@ -43,7 +43,7 @@ def _build_parser() -> argparse.ArgumentParser:
         '--cua-only', action='store_true', help='Install Cua and connect cua-driver to installed agents.'
     )
     mode.add_argument(
-        '--tailremote-only', action='store_true', help='Install TailRemote only (Arch Linux x86_64 with Hyprland).'
+        '--rustdesk-only', action='store_true', help='Install RustDesk only.'
     )
     mode.add_argument('--scan-desktop-apps', action='store_true', help='Windows: record GitHub desktop apps.')
     mode.add_argument(
@@ -98,8 +98,8 @@ def _validate_desktop_args(args: argparse.Namespace, parser: argparse.ArgumentPa
         parser.error('--dry-run, --download-only and --app require --desktop-apps-only')
     if args.desktop_apps_only and not (args.init or args.dry_run or args.download_only):
         parser.error('Installing desktop apps requires --init; use --dry-run to preview without installing')
-    if args.tailremote_only and (args.init or args.uninstall_agents or args.ai_clis_only):
-        parser.error('--tailremote-only cannot be combined with --init or agent modes')
+    if args.rustdesk_only and (args.init or args.uninstall_agents or args.ai_clis_only):
+        parser.error('--rustdesk-only cannot be combined with --init or agent modes')
     if args.cua_only and (args.init or args.uninstall_agents or args.ai_clis_only):
         parser.error('--cua-only cannot be combined with --init or agent modes')
     if args.init and (args.uninstall_agents or args.ai_clis_only or args.scan_desktop_apps):
@@ -170,9 +170,9 @@ def main(argv: list[str] | None = None, *, repo_root: Path | None = None) -> int
 
 
 def _run_platform_mode(ctx: InstallContext, args: argparse.Namespace) -> int:
-    """Bootstrap the host, then restore Linux WeType or the full catalog with --init."""
-    if args.tailremote_only:
-        return 0 if install_tailremote(ctx) else 1
+    """Bootstrap the host, then restore Linux WeType and RustDesk or the full catalog with --init."""
+    if args.rustdesk_only:
+        return restore_apps(ctx, dry_run=False, download_only=False, app_ids=['rustdesk'])
 
     if ctx.platform.is_windows:
         result = run_windows_install(ctx)
@@ -188,7 +188,7 @@ def _run_platform_mode(ctx: InstallContext, args: argparse.Namespace) -> int:
     if args.init:
         return restore_apps(ctx, dry_run=False, download_only=False, app_ids=[])
     if ctx.platform.is_linux and not ctx.platform.is_wsl and ctx.platform.arch in {'x64', 'arm64'}:
-        return restore_apps(ctx, dry_run=False, download_only=False, app_ids=['wetype'])
+        return restore_apps(ctx, dry_run=False, download_only=False, app_ids=['wetype', 'rustdesk'])
     return 0
 
 

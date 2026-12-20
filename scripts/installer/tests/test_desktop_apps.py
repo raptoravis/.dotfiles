@@ -177,7 +177,7 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
     catalog = desktop_apps.load_catalog(Path(__file__).resolve().parents[3])
     catalog_ids = {app['id'] for app in catalog}
     assert len(catalog_ids) == len(catalog)
-    assert {'orca', 'multica', 'tailremote'} <= catalog_ids
+    assert {'orca', 'multica', 'rustdesk'} <= catalog_ids
     assert {'t3code', 'ds-bot', 'lobehub', 'octop', 'ollama', 'girru', 'openmausbot', 'terax'}.isdisjoint(catalog_ids)
     windows_ids = {app['id'] for app in catalog if app.get('release') or app.get('package_managers')}
     assert catalog_ids - windows_ids == {'flameshot'}
@@ -190,10 +190,12 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
             desktop_apps.validate_mac_spec(app['mac'])
         if 'linux' in app:
             desktop_apps.validate_linux_spec(app['linux'])
+        if 'linux_pacman' in app:
+            desktop_apps.validate_linux_spec(app['linux_pacman'])
         assert isinstance(app['installer_args'], list)
     assert {
         app['id'] for app in catalog if app.get('release') and app['release']['asset'].endswith('.msi')
-    } == {'redis', 'sqlcmd'}
+    } == {'redis', 'rustdesk', 'sqlcmd'}
     scoop_ids = {app['id'] for app in catalog if (app.get('package_managers') or {}).get('scoop')}
     winget_ids = {app['id'] for app in catalog if (app.get('package_managers') or {}).get('winget')}
     mac_ids = {app['id'] for app in catalog if 'mac' in app}
@@ -267,7 +269,7 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
         'antigravity-ide',
         'grok-bot',
         'workbuddy',
-        'tailremote',
+        'rustdesk',
         'multica',
         'wiztree',
     } <= mac_ids
@@ -275,7 +277,7 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
     assert {'ima', 'dida', 'weiyun-sync', 'pwsh'} <= mac_ids
     assert {
         'wetype', 'qq', 'wechat', 'chrome', 'feishu', 'baidunetdisk', 'pwsh', 'rustyfiles', 'chatgpt',
-        'claude-desktop', 'workbuddy', 'uu-remote', 'antigravity', 'antigravity-ide',
+        'claude-desktop', 'workbuddy', 'uu-remote', 'antigravity', 'antigravity-ide', 'rustdesk',
     } <= linux_ids
     assert 'Microsoft.PowerToys' not in platform_windows._WINGET_APPS
     powertoys = next(app for app in catalog if app['id'] == 'powertoys')

@@ -88,7 +88,7 @@ Microsoft Coreutils 与 Microsoft PowerToys 已从普通 winget 列表移至本�
 | `antigravity-ide` | winget `Google.AntigravityIDE` | Brew cask `antigravity-ide` | — | [antigravity.google](https://antigravity.google/) |
 | `grok-bot` | winget `xAI.GrokBot` | Brew cask `grok-bot` | — | [x.ai/bot](https://x.ai/bot) |
 | `workbuddy` | winget `Tencent.WorkBuddy` | Brew cask `workbuddy-cn` | — | [workbuddy.cn](https://www.workbuddy.cn/) |
-| `tailremote` | GitHub Release `2.0.0` EXE (x64, `/VERYSILENT`) | `.dmg` (arm64, macOS 13+) | —（Arch 包暂未接入） | [LewisOrton/tailremote](https://github.com/LewisOrton/tailremote/releases/tag/v2.0.0) |
+| `rustdesk` | MSI (x64) | DMG (x64, arm64) | DEB (x64, arm64), Arch (x64) | [RustDesk 1.5.0](https://github.com/rustdesk/rustdesk/releases/tag/1.5.0) |
 | `powertoys` | winget `Microsoft.PowerToys` | — | — | [microsoft/PowerToys](https://github.com/microsoft/PowerToys) |
 | `wiztree` | Scoop `extras/wiztree` → winget `AntibodySoftware.WizTree` | Brew cask `antibodysw/tap/wiztree` | — | [diskanalyzer.com](https://diskanalyzer.com/) |
 

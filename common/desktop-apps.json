@@ -1538,37 +1538,77 @@
       }
     },
     {
-      "id": "tailremote",
-      "name": "TailRemote",
-      "display_name_pattern": "TailRemote(?: \\d.*)?",
-      "homepage": "https://tailremote.com/",
-      "repository": "LewisOrton/tailremote",
-      "source_evidence": "Official v2.0.0 GitHub Release asset digests; windows/installer/Installer.cpp and InstallerCore.cpp",
+      "id": "rustdesk",
+      "name": "RustDesk",
+      "display_name_pattern": "RustDesk(?: \\d.*)?",
+      "homepage": "https://rustdesk.com/",
+      "repository": "rustdesk/rustdesk",
+      "source_evidence": "Official RustDesk 1.5.0 GitHub release asset digests",
       "architectures": [
         "x64"
       ],
       "installer_args": [
-        "/VERYSILENT"
+        "/qn",
+        "/norestart"
       ],
-      "notes": "Windows 10/11 x64; macOS 13+ Apple Silicon. Windows silent installation starts the tray host and may request UAC. Connect Tailscale or configure LAN/VPN mode separately. Native x86_64 Arch Linux with Hyprland is handled by the Linux bootstrap and --tailremote-only.",
       "release": {
-        "version": "2.0.0",
-        "tag": "v2.0.0",
-        "asset": "TailRemote-2.0.0-windows-x64-setup.exe",
-        "url": "https://github.com/LewisOrton/tailremote/releases/download/v2.0.0/TailRemote-2.0.0-windows-x64-setup.exe",
-        "sha256": "3bd55de0b35f725b082262633e97b31a75d84c4f5d69fa5fbfd8d7f987a607fb"
+        "version": "1.5.0",
+        "tag": "1.5.0",
+        "asset": "rustdesk-1.5.0-x86_64.msi",
+        "url": "https://github.com/rustdesk/rustdesk/releases/download/1.5.0/rustdesk-1.5.0-x86_64.msi",
+        "sha256": "624fe792ab1d76b35134dab84bff97a6bcd14043ffd090a2c6a2800f77580495"
       },
       "mac": {
         "app_names": [
-          "TailRemote.app"
+          "RustDesk.app"
         ],
         "releases": {
+          "x64": {
+            "version": "1.5.0",
+            "tag": "1.5.0",
+            "asset": "rustdesk-1.5.0-x86_64.dmg",
+            "url": "https://github.com/rustdesk/rustdesk/releases/download/1.5.0/rustdesk-1.5.0-x86_64.dmg",
+            "sha256": "1ca3cbfbe7f2bd28b50c93fcd50d4a0b671dc76d18be27cea99d3a65767eb526"
+          },
           "arm64": {
-            "version": "2.0.0",
-            "tag": "v2.0.0",
-            "asset": "TailRemote-2.0.0-arm64.dmg",
-            "url": "https://github.com/LewisOrton/tailremote/releases/download/v2.0.0/TailRemote-2.0.0-arm64.dmg",
-            "sha256": "cf0fb2166c1b3e141313d1581bec9583046c4f2215e5333c5b76e47789adc7a2"
+            "version": "1.5.0",
+            "tag": "1.5.0",
+            "asset": "rustdesk-1.5.0-aarch64.dmg",
+            "url": "https://github.com/rustdesk/rustdesk/releases/download/1.5.0/rustdesk-1.5.0-aarch64.dmg",
+            "sha256": "3929b0a4321e7d0f561a317059798be882d65decc59681eb77061f8efe56fbf4"
+          }
+        }
+      },
+      "linux": {
+        "deb_packages": [
+          "rustdesk"
+        ],
+        "releases": {
+          "x64": {
+            "version": "1.5.0",
+            "tag": "1.5.0",
+            "asset": "rustdesk-1.5.0-x86_64.deb",
+            "url": "https://github.com/rustdesk/rustdesk/releases/download/1.5.0/rustdesk-1.5.0-x86_64.deb",
+            "sha256": "4e2b9701d25a7ef373f3d09bda584a37d6902f97a6ab15f2e86d4a5783e2a0ec"
+          },
+          "arm64": {
+            "version": "1.5.0",
+            "tag": "1.5.0",
+            "asset": "rustdesk-1.5.0-aarch64.deb",
+            "url": "https://github.com/rustdesk/rustdesk/releases/download/1.5.0/rustdesk-1.5.0-aarch64.deb",
+            "sha256": "1f2fc9be8321c10347aa33cb13198c6a956aec272c5e58ac81f4c0ef04037df3"
+          }
+        }
+      },
+      "linux_pacman": {
+        "binary": "rustdesk",
+        "releases": {
+          "x64": {
+            "version": "1.5.0",
+            "tag": "1.5.0",
+            "asset": "rustdesk-1.5.0-0-x86_64.pkg.tar.zst",
+            "url": "https://github.com/rustdesk/rustdesk/releases/download/1.5.0/rustdesk-1.5.0-0-x86_64.pkg.tar.zst",
+            "sha256": "e920621899aeaa18c6e7e23b2b565615e7dc957dc987494795ca7a94c3108d7d"
           }
         }
       }

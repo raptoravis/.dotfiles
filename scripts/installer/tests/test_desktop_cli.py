@@ -128,17 +128,17 @@ def test_mac_and_linux_support_init_desktop_restore(
 
     def restore(ctx: InstallContext, *, dry_run: bool, download_only: bool, app_ids: list[str]) -> int:
         if app_ids:
-            assert app_ids == ['wetype']
+            assert app_ids == ['wetype', 'rustdesk']
             assert not dry_run
             assert not download_only
-            calls.append('wetype')
+            calls.extend(app_ids)
         else:
             calls.append('preview' if dry_run else 'download' if download_only else 'desktop')
         return 0
 
     monkeypatch.setattr(cli, 'restore_apps', restore)
     assert cli.main(argv, repo_root=tmp_path) == 0
-    assert calls == (['bootstrap', 'wetype'] if os_name == 'linux' and not argv else expected)
+    assert calls == (['bootstrap', 'wetype', 'rustdesk'] if os_name == 'linux' and not argv else expected)
 
 
 @pytest.mark.parametrize('platform', [PlatformInfo('linux', 'x64', is_wsl=True), PlatformInfo('linux', 'riscv64')])

@@ -1028,6 +1028,10 @@ def _install_antigravity(ctx: InstallContext, archive: Path, binary: str) -> Non
 
 def _install_linux_release_asset(ctx: InstallContext, spec: dict, downloaded: Path, *, app_id: str = '') -> None:
     name_low = downloaded.name.lower()
+    if name_low.endswith('.pkg.tar.zst'):
+        if not run_cmd(['sudo', 'pacman', '-U', '--needed', '--noconfirm', str(downloaded)], ctx, capture=False).ok:
+            raise RuntimeError(f'pacman installation failed for {app_id}')
+        return
     if name_low.endswith('.deb'):
         _install_via_apt(ctx, app_id or spec.get('binary', downloaded.stem), downloaded, spec.get('binary', ''))
         return
@@ -1123,6 +1127,20 @@ def _has_linux_target(ctx: InstallContext, spec: dict) -> bool:
     return ctx.platform.arch in (spec.get('releases') or {})
 
 
+def _configure_linux_app(ctx: InstallContext, app_id: str, *, dry_run: bool) -> None:
+    if app_id == 'rustdesk':
+        if dry_run:
+            ctx.log('PLAN rustdesk: enable and start rustdesk.service')
+        elif not run_cmd(['sudo', 'systemctl', 'enable', '--now', 'rustdesk.service'], ctx, capture=False).ok:
+            raise RuntimeError('Could not enable and start rustdesk.service')
+    elif app_id == 'wetype':
+        if dry_run:
+            ctx.log('PLAN wetype: start Fcitx 5 in keyboard mode at login with WeType available')
+        else:
+            configure_wetype(ctx)
+            configure_fcitx_login(ctx)
+
+
 def _restore_linux_apps(
     ctx: InstallContext, selected: list[dict], *, dry_run: bool, download_only: bool, explicit_selection: bool
 ) -> int:
@@ -1131,7 +1149,11 @@ def _restore_linux_apps(
     failures = 0
     cache = _cache_root(ctx)
     for app in selected:
-        spec = None if ctx.platform.is_wsl and app['id'] in {'wetype', 'uu-remote', 'flameshot'} else app.get('linux')
+        spec = app.get('linux')
+        if ctx.platform.is_wsl and app['id'] in {'wetype', 'uu-remote', 'flameshot', 'rustdesk'}:
+            spec = None
+        elif 'linux_pacman' in app and cmd_exists('pacman', ctx):
+            spec = app['linux_pacman']
         if not spec or not _has_linux_target(ctx, spec):
             msg = f'not available on linux/{ctx.platform.arch}' if spec else 'not available on linux'
             if explicit_selection:
@@ -1149,12 +1171,8 @@ def _restore_linux_apps(
                 _restore_linux_one(
                     ctx, app['id'], spec, cache, dry_run=dry_run, download_only=download_only, ensured_taps=ensured_taps
                 )
-            if app['id'] == 'wetype' and not download_only:
-                if dry_run:
-                    ctx.log('PLAN wetype: start Fcitx 5 in keyboard mode at login with WeType available')
-                else:
-                    configure_wetype(ctx)
-                    configure_fcitx_login(ctx)
+            if not download_only:
+                _configure_linux_app(ctx, app['id'], dry_run=dry_run)
         except (OSError, TypeError, ValueError, RuntimeError, tarfile.TarError) as exc:
             ctx.warn(f'{app["id"]}: {exc}')
             failures += 1
