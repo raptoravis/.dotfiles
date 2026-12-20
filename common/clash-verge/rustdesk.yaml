@@ -1,0 +1,5 @@
+# Clash Verge Rev 订阅扩展规则。直连 RustDesk 注册服务器，优先于订阅中的代理规则。
+prepend:
+  - DOMAIN,rs-ny.rustdesk.com,DIRECT
+append: []
+delete: []
