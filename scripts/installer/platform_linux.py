@@ -391,14 +391,22 @@ def _supports_tailremote(ctx: InstallContext) -> bool:
     )
 
 
+def _enable_tailremote(ctx: InstallContext) -> bool:
+    command = ['systemctl', '--user', 'enable', '--now', 'tailremote-host.service']
+    if not run_cmd(command, ctx, capture=False).ok:
+        ctx.err(f'TailRemote installed but service setup failed. Retry with: {" ".join(command)}')
+        return False
+    return True
+
+
 def install_tailremote(ctx: InstallContext) -> bool:
-    """Install the official Arch package without enabling remote access."""
+    """Install the official Arch package and enable the user service."""
     if not _supports_tailremote(ctx):
         ctx.err('TailRemote requires native x86_64 Arch Linux / Omarchy with pacman and Hyprland.')
         return False
     if run_cmd(['pacman', '-Q', 'tailremote'], ctx).ok:
         ctx.log('TailRemote already installed')
-        return True
+        return _enable_tailremote(ctx)
 
     name = 'tailremote-x86_64.pkg.tar.zst'
     ctx.log('Installing TailRemote')
@@ -424,8 +432,7 @@ def install_tailremote(ctx: InstallContext) -> bool:
             if not run_cmd(['sudo', 'pacman', '-U', '--needed', '--noconfirm', str(package)], ctx, capture=False).ok:
                 ctx.err('TailRemote installation failed')
                 return False
-            ctx.log('To enable remote access, run: systemctl --user enable --now tailremote-host.service')
-            return True
+            return _enable_tailremote(ctx)
     ctx.err('Could not download TailRemote and its checksum')
     return False
 
