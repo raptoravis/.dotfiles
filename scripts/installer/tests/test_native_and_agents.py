@@ -29,6 +29,56 @@ def _make_ctx(tmp_path: Path, *, os_name: str = 'linux', arch: str = 'x64', is_w
     )
 
 
+@pytest.mark.parametrize('probe', [CmdResult(0, 'codex-cli 0.179.0', ''), CmdResult(1, '', 'Permission denied')])
+def test_codex_does_not_reinstall_for_unrelated_results(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, probe: CmdResult
+) -> None:
+    """Leave healthy launchers and unrelated errors alone."""
+    ctx = _make_ctx(tmp_path)
+    monkeypatch.setattr(agents, 'npm_install_if_stale', lambda *_: True)
+
+    def run(argv: list[str], *_: object, **kwargs: object) -> CmdResult:
+        assert argv == ['codex', '--version']
+        return probe
+
+    monkeypatch.setattr(agents, 'run_cmd', run)
+    agents._install_codex(ctx)
+
+
+@pytest.mark.parametrize('outcome', ['success', 'unknown', 'npm_failure', 'still_missing'])
+def test_codex_repairs_missing_platform_dependency_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], outcome: str
+) -> None:
+    """Pin repairs to the verified installed version and check the launcher again."""
+    ctx = _make_ctx(tmp_path)
+    root = tmp_path / 'node_modules'
+    package = root / '@openai' / 'codex'
+    package.mkdir(parents=True)
+    if outcome != 'unknown':
+        (package / 'package.json').write_text('{"name":"@openai/codex","version":"0.179.0"}', encoding='utf-8')
+    missing = CmdResult(1, '', 'Error: Missing optional dependency @openai/codex-linux-x64. Reinstall Codex')
+    probe = ['codex', '--version']
+    expected = [(probe, missing), (['npm', 'root', '-g'], CmdResult(0, str(root), ''))]
+    if outcome != 'unknown':
+        install = ['npm', 'install', '-g', '--include=optional', '@openai/codex@0.179.0']
+        expected.append((install, CmdResult(1, '', 'offline') if outcome == 'npm_failure' else CmdResult(0, '', '')))
+        if outcome != 'npm_failure':
+            expected.append((probe, missing if outcome == 'still_missing' else CmdResult(0, 'codex-cli 0.179.0', '')))
+
+    def run(argv: list[str], *_: object, **kwargs: object) -> CmdResult:
+        command, result = expected.pop(0)
+        assert argv == command
+        return result
+
+    monkeypatch.setattr(agents, 'npm_install_if_stale', lambda *_: True)
+    monkeypatch.setattr(agents, 'run_cmd', run)
+    agents._install_codex(ctx)
+    assert not expected
+    output = capsys.readouterr().out
+    assert ('Codex CLI repaired' in output) == (outcome == 'success')
+    assert ('[warn]' in output) == (outcome != 'success')
+
+
 def test_codex_inventory_timeout_preserves_plugins(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

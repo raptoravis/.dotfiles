@@ -68,7 +68,7 @@ def _ensure_xcode_clt(ctx: InstallContext) -> bool:
         if cleaned
     ]
     if labels:
-        run_cmd(['sudo', 'softwareupdate', '-i', sorted(labels)[-1], '--verbose'], ctx, capture=False)
+        run_cmd(['sudo', 'softwareupdate', '-i', max(labels), '--verbose'], ctx, capture=False)
         sentinel.unlink(missing_ok=True)
         return True
     ctx.warn('softwareupdate had no CLT label; falling back to GUI installer')
