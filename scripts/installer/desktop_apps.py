@@ -1131,7 +1131,7 @@ def _restore_linux_apps(
     failures = 0
     cache = _cache_root(ctx)
     for app in selected:
-        spec = None if ctx.platform.is_wsl and app['id'] in {'wetype', 'uu-remote'} else app.get('linux')
+        spec = None if ctx.platform.is_wsl and app['id'] in {'wetype', 'uu-remote', 'flameshot'} else app.get('linux')
         if not spec or not _has_linux_target(ctx, spec):
             msg = f'not available on linux/{ctx.platform.arch}' if spec else 'not available on linux'
             if explicit_selection:

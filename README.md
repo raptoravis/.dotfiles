@@ -67,11 +67,14 @@ Run `python3 install.py --init` on Linux or macOS to bootstrap the machine and i
 ```bash
 python3 install.py --desktop-apps-only --dry-run
 python3 install.py --init --desktop-apps-only --app qq --app wechat
+python3 install.py --init --desktop-apps-only --app flameshot
 ```
 
 Linux uses APT, verified downloads and per-user Flathub packages. macOS uses Homebrew, verified downloads and the Mac App Store. Dida requires an Apple account with access to its store listing.
 
-When `sudo` is missing or denies access, the Linux desktop installer extracts supported Debian packages with `dpkg-deb` into `~/.local/opt/<app-id>` and adds launchers under `~/.local/bin`. It uses the current APT index for Redis and 7-Zip. User installations do not register system packages, run maintainer scripts or start services. UU Remote, missing Flatpak or Fcitx system dependencies, and other system setup steps still require administrator access. If the base package step cannot obtain privileges, `--init` continues with desktop apps and returns a nonzero status to signal incomplete system setup.
+Flameshot uses APT on native Linux and a SHA-256-verified [official DMG](https://github.com/flameshot-org/flameshot/releases/tag/v15.0.0) on Intel and Apple Silicon Macs. Windows and WSL skip it.
+
+When `sudo` is missing or denies access, the Linux desktop installer extracts supported Debian packages with `dpkg-deb` into `~/.local/opt/<app-id>` and adds launchers under `~/.local/bin`. It uses the current APT index for Redis, 7-Zip and Flameshot. User installations do not register system packages, run maintainer scripts or start services. UU Remote, missing Flatpak or Fcitx system dependencies, and other system setup steps still require administrator access. If the base package step cannot obtain privileges, `--init` continues with desktop apps and returns a nonzero status to signal incomplete system setup.
 
 On native x86_64 and ARM64 Linux, the regular bootstrap also installs the unofficial [WeType integration](https://github.com/yu1745/wetype-ime-linux), selects Fcitx 5 at login and enables 微信拼音 by default. Sign out and back in for desktop applications to inherit the input settings. To apply only these changes, run `python3 install.py --init --desktop-apps-only --app wetype`.
 

@@ -179,8 +179,9 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
     assert len(catalog_ids) == len(catalog)
     assert {'orca', 'multica', 'tailremote'} <= catalog_ids
     assert {'t3code', 'ds-bot', 'lobehub', 'octop', 'ollama', 'girru', 'openmausbot', 'terax'}.isdisjoint(catalog_ids)
+    windows_ids = {app['id'] for app in catalog if app.get('release') or app.get('package_managers')}
+    assert catalog_ids - windows_ids == {'flameshot'}
     for app in catalog:
-        assert app.get('release') or app.get('package_managers')
         if 'release' in app:
             desktop_apps.validate_release(app['release'])
         if 'package_managers' in app:
@@ -497,6 +498,33 @@ def _unix_context(tmp_path: Path, os_name: str, arch: str, apps: list[dict]) -> 
         env={},
         use_color=False,
     )
+
+
+@pytest.mark.parametrize(
+    ('platform', 'expected'),
+    [
+        (PlatformInfo('linux', 'x64'), 'apt-get install flameshot'),
+        (PlatformInfo('linux', 'x64', is_wsl=True), 'SKIP flameshot'),
+        (PlatformInfo('mac', 'x64'), '-macos-intel.dmg'),
+        (PlatformInfo('mac', 'arm64'), '-macos-arm64.dmg'),
+    ],
+)
+def test_flameshot_install_plan(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    platform: PlatformInfo,
+    expected: str,
+) -> None:
+    """Use the native package or matching official DMG and skip WSL during bootstrap."""
+    catalog = desktop_apps.load_catalog(Path(__file__).resolve().parents[3])
+    app = next(app for app in catalog if app['id'] == 'flameshot')
+    ctx = InstallContext(dotfiles_dir=tmp_path, home=tmp_path, platform=platform, env={}, use_color=False)
+    monkeypatch.setattr(desktop_apps, 'load_catalog', lambda root: [app])
+    monkeypatch.setattr(desktop_apps, '_MAC_APPLICATIONS_DIR', tmp_path / 'Applications')
+    monkeypatch.setattr(desktop_apps, 'cmd_exists', lambda cmd, ctx: cmd == 'apt-get')
+    assert desktop_apps.restore_apps(ctx, dry_run=True, download_only=False, app_ids=[]) == 0
+    assert expected in capsys.readouterr().out
 
 
 @pytest.mark.parametrize('app_id', ['antigravity-tools', 'dbx', 'claude-desktop'])

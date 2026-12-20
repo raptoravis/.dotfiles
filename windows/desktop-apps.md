@@ -73,6 +73,7 @@ Microsoft Coreutils 与 Microsoft PowerToys 已从普通 winget 列表移至本�
 | `ima` | winget `Tencent.ima-copilot` | — | — | [ima.qq.com](https://ima.qq.com/) |
 | `dida` | winget `Appest.Dida` | — | — | [dida365.com](https://www.dida365.com/) |
 | `7zip` | Scoop `main/7zip` → winget `7zip.7zip` | Brew `sevenzip` | `apt` `p7zip-full` | [7-zip.org](https://www.7-zip.org/) |
+| `flameshot` | — | 官方 `.dmg`（Intel / Apple Silicon） | `apt` `flameshot`（跳过 WSL） | [flameshot-org/flameshot](https://github.com/flameshot-org/flameshot/releases/tag/v15.0.0) |
 | `chrome` | winget `Google.Chrome` | Brew cask `google-chrome` | — | [google.com/chrome](https://www.google.com/chrome/) |
 | `everything` | winget `voidtools.Everything` | — | — | [voidtools.com](https://www.voidtools.com/) |
 | `potplayer` | Scoop `extras/potplayer` → winget `Daum.PotPlayer` | — | — | [potplayer.daum.net](https://potplayer.daum.net/) |
@@ -91,7 +92,7 @@ Microsoft Coreutils 与 Microsoft PowerToys 已从普通 winget 列表移至本�
 | `powertoys` | winget `Microsoft.PowerToys` | — | — | [microsoft/PowerToys](https://github.com/microsoft/PowerToys) |
 | `wiztree` | Scoop `extras/wiztree` → winget `AntibodySoftware.WizTree` | Brew cask `antibodysw/tap/wiztree` | — | [diskanalyzer.com](https://diskanalyzer.com/) |
 
-覆盖统计：Windows 40 项（38 项走 Scoop/winget），macOS 28 项（25 项走 Homebrew），Linux 11 项。`--download-only` 用于预先缓存当前平台已核实的兜底 GitHub 安装包。
+清单覆盖 Windows 40 项（38 项走 Scoop/winget），macOS 33 项（27 项走 Homebrew），Linux 26 项。`--download-only` 用于预先缓存当前平台已核实的兜底 GitHub 安装包。
 
 每个配方记录安装记录匹配规则、来源证据、架构、release tag、精确下载地址、安装参数和 GitHub
 提供的 SHA-256；旧 Redis release 未提供 digest，使用 Microsoft winget 官方清单中的 SHA-256。
@@ -101,7 +102,7 @@ Microsoft Coreutils 与 Microsoft PowerToys 已从普通 winget 列表移至本�
 
 - `desktop-apps.inventory.json`：Windows 扫描快照，包含实际版本、发布者、官网、GitHub 来源及是否已有恢复配方。
 - `desktop-apps.audit.json`：Windows 逐项来源复核证据，记录本机程序版本、发布者、可迁移路径、文件哈希及来源对应依据。
-- `../common/desktop-apps.json`：跨平台（Windows / macOS / Linux）40 份安装配方。此文件不包含账户或令牌。
+- `../common/desktop-apps.json` 收录跨平台（Windows / macOS / Linux）41 份安装配方。此文件不包含账户或令牌。
 - `../scripts/installer/desktop_apps.py`：Windows 注册表扫描与跨平台桌面软件恢复实现。
 
 添加或更新软件时，在 GitHub Releases 确认对应架构的安装包，将精确 URL、版本、文件名和

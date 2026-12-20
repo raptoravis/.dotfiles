@@ -1055,6 +1055,38 @@
       }
     },
     {
+      "id": "flameshot",
+      "name": "Flameshot",
+      "display_name_pattern": "Flameshot(?: v?\\d.*)?",
+      "repository": "flameshot-org/flameshot",
+      "source_evidence": "https://github.com/flameshot-org/flameshot/releases/tag/v15.0.0 (DMGs and SHA-256), https://flameshot.org/docs/installation/installation-linux/",
+      "installer_args": [],
+      "notes": "Available on native Linux and macOS only.",
+      "mac": {
+        "app_names": [
+          "Flameshot.app"
+        ],
+        "releases": {
+          "x64": {
+            "version": "15.0.0",
+            "asset": "Flameshot-15.0.0-macos-intel.dmg",
+            "url": "https://github.com/flameshot-org/flameshot/releases/download/v15.0.0/Flameshot-15.0.0-macos-intel.dmg",
+            "sha256": "bb3ba6c0f556c32051795d7007409e4d5ec2d810adb6c4e6e58498eeb1b51204"
+          },
+          "arm64": {
+            "version": "15.0.0",
+            "asset": "Flameshot-15.0.0-macos-arm64.dmg",
+            "url": "https://github.com/flameshot-org/flameshot/releases/download/v15.0.0/Flameshot-15.0.0-macos-arm64.dmg",
+            "sha256": "ff2f63fb630992385a8738f45fb819051dd6a30ff87909a8e98bfbf21170df3d"
+          }
+        }
+      },
+      "linux": {
+        "binary": "flameshot",
+        "apt": "flameshot"
+      }
+    },
+    {
       "id": "chrome",
       "name": "Google Chrome",
       "display_name_pattern": "Google\\ Chrome(?: \\d.*)?",
