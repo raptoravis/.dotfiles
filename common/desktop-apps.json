@@ -787,6 +787,20 @@
             "sha256": "5b74b262c9725da305967991900ce6da62046b849bd29681ea2ecae69d7656db"
           }
         }
+      },
+      "linux": {
+        "binary": "rustyfiles",
+        "deb_packages": [
+          "rustyfiles"
+        ],
+        "releases": {
+          "x64": {
+            "version": "1.3.1",
+            "asset": "rustyfiles-linux-x86_64.deb",
+            "url": "https://github.com/gelenmedya/rustyfiles/releases/download/v1.3.1/rustyfiles-linux-x86_64.deb",
+            "sha256": "6d6e9c6a8f406cb3aea86a02ee21e230a1a108d131ad0de1da4878d601ca3c61"
+          }
+        }
       }
     },
     {
@@ -811,18 +825,35 @@
       "name": "微信输入法 (WeType)",
       "display_name_pattern": "(?:微信输入法|WeType)(?: \\d.*)?",
       "homepage": "https://z.weixin.qq.com/",
-      "source_evidence": "Windows winget Tencent.WeType; macOS Homebrew cask wetype",
+      "source_evidence": "Windows winget Tencent.WeType; macOS Homebrew cask wetype; Linux https://github.com/yu1745/wetype-ime-linux",
       "architectures": [
         "x64",
         "arm64"
       ],
       "installer_args": [],
-      "notes": "Installed via winget (Tencent.WeType) on Windows and Homebrew cask (wetype) on macOS.",
+      "notes": "Installed via winget (Tencent.WeType) on Windows and Homebrew cask (wetype) on macOS. Linux uses the unofficial Fcitx 5 plugin and downloads the WeType APK from Tencent.",
       "package_managers": {
         "winget": "Tencent.WeType"
       },
       "mac": {
         "brew_cask": "wetype"
+      },
+      "linux": {
+        "binary": "wetype-ime-engine",
+        "releases": {
+          "x64": {
+            "version": "0.1.8",
+            "asset": "WeTypeIME-Engine-x86_64.AppImage",
+            "url": "https://github.com/yu1745/wetype-ime-linux/releases/download/v0.1.8/WeTypeIME-Engine-x86_64.AppImage",
+            "sha256": "a9322acff90e1e4d8775e77e52cc9b9167d0e4903dfb22a8dc028e5ea3da2f26"
+          },
+          "arm64": {
+            "version": "0.1.8",
+            "asset": "WeTypeIME-Engine-aarch64.AppImage",
+            "url": "https://github.com/yu1745/wetype-ime-linux/releases/download/v0.1.8/WeTypeIME-Engine-aarch64.AppImage",
+            "sha256": "9fc09d47e72f4359c72ebff6649280683586e66b57bf40717d2d53914febec6b"
+          }
+        }
       }
     },
     {
@@ -830,7 +861,7 @@
       "name": "QQ",
       "display_name_pattern": "(?:腾讯)?QQ(?: \\d.*)?",
       "homepage": "https://im.qq.com/",
-      "source_evidence": "Windows winget Tencent.QQ.NT; macOS Homebrew cask qq",
+      "source_evidence": "Windows winget Tencent.QQ.NT; macOS Homebrew cask qq; Linux Flathub com.qq.QQ",
       "architectures": [
         "x64",
         "arm64"
@@ -845,6 +876,18 @@
           "QQ.app"
         ],
         "brew_cask": "qq"
+      },
+      "linux": {
+        "binary": "qq",
+        "deb_packages": [
+          "linuxqq",
+          "qq"
+        ],
+        "flatpak": "com.qq.QQ",
+        "flatpak_arches": [
+          "x64",
+          "arm64"
+        ]
       }
     },
     {
@@ -852,7 +895,7 @@
       "name": "微信 (WeChat)",
       "display_name_pattern": "(?:微信|WeChat)(?: \\d.*)?",
       "homepage": "https://weixin.qq.com/",
-      "source_evidence": "Windows winget Tencent.WeChat.Universal; macOS Homebrew cask wechat",
+      "source_evidence": "Windows winget Tencent.WeChat.Universal; macOS Homebrew cask wechat; Linux Flathub com.tencent.WeChat",
       "architectures": [
         "x64",
         "arm64"
@@ -867,6 +910,18 @@
           "WeChat.app"
         ],
         "brew_cask": "wechat"
+      },
+      "linux": {
+        "binary": "wechat",
+        "deb_packages": [
+          "wechat",
+          "wechat-universal"
+        ],
+        "flatpak": "com.tencent.WeChat",
+        "flatpak_arches": [
+          "x64",
+          "arm64"
+        ]
       }
     },
     {
@@ -874,7 +929,7 @@
       "name": "微云同步助手",
       "display_name_pattern": "(?:微云同步助手|WeiyunSync)(?: \\d.*)?",
       "homepage": "https://www.weiyun.com/download.html",
-      "source_evidence": "Windows winget Tencent.WeiyunSync",
+      "source_evidence": "Windows winget Tencent.WeiyunSync; Additional source: Homebrew weiyun (Mac client)",
       "architectures": [
         "x64",
         "arm64"
@@ -883,6 +938,13 @@
       "notes": "Installed via winget (Tencent.WeiyunSync).",
       "package_managers": {
         "winget": "Tencent.WeiyunSync"
+      },
+      "mac": {
+        "app_names": [
+          "Weiyun.app",
+          "微云.app"
+        ],
+        "brew_cask": "weiyun"
       }
     },
     {
@@ -908,7 +970,7 @@
       "name": "ima",
       "display_name_pattern": "ima(?:\\.copilot)?(?: \\d.*)?",
       "homepage": "https://ima.qq.com/",
-      "source_evidence": "Windows winget Tencent.ima-copilot",
+      "source_evidence": "Windows winget Tencent.ima-copilot; Additional source: https://ima.qq.com/download/",
       "architectures": [
         "x64",
         "arm64"
@@ -917,6 +979,25 @@
       "notes": "Installed via winget (Tencent.ima-copilot).",
       "package_managers": {
         "winget": "Tencent.ima-copilot"
+      },
+      "mac": {
+        "app_names": [
+          "ima.copilot.app"
+        ],
+        "releases": {
+          "x64": {
+            "version": "2.3.0.3717",
+            "asset": "ima.copilot_universal_1018_2.3.0_3717.dmg",
+            "url": "https://ima-app.image.myqcloud.com/app/ima.copilot_universal_1018_2.3.0_3717.dmg",
+            "sha256": "877f13a179ad9688164a7bcf3d8ba691968277e85cfcaad67c0fb93e24af011d"
+          },
+          "arm64": {
+            "version": "2.3.0.3717",
+            "asset": "ima.copilot_universal_1018_2.3.0_3717.dmg",
+            "url": "https://ima-app.image.myqcloud.com/app/ima.copilot_universal_1018_2.3.0_3717.dmg",
+            "sha256": "877f13a179ad9688164a7bcf3d8ba691968277e85cfcaad67c0fb93e24af011d"
+          }
+        }
       }
     },
     {
@@ -924,7 +1005,7 @@
       "name": "滴答清单",
       "display_name_pattern": "(?:滴答清单|Dida)(?: v?\\d.*)?",
       "homepage": "https://www.dida365.com/",
-      "source_evidence": "Windows winget Appest.Dida",
+      "source_evidence": "Windows winget Appest.Dida; Additional source: https://apps.apple.com/cn/app/id966085870",
       "architectures": [
         "x64",
         "arm64"
@@ -933,6 +1014,13 @@
       "notes": "Installed via winget (Appest.Dida).",
       "package_managers": {
         "winget": "Appest.Dida"
+      },
+      "mac": {
+        "app_names": [
+          "滴答清单.app",
+          "Dida.app"
+        ],
+        "mas_id": 966085870
       }
     },
     {
@@ -965,7 +1053,7 @@
       "name": "Google Chrome",
       "display_name_pattern": "Google\\ Chrome(?: \\d.*)?",
       "homepage": "https://www.google.com/chrome/",
-      "source_evidence": "Windows winget Google.Chrome; macOS Homebrew cask google-chrome",
+      "source_evidence": "Windows winget Google.Chrome; macOS Homebrew cask google-chrome; Linux Flathub com.google.Chrome",
       "architectures": [
         "x64",
         "arm64"
@@ -980,6 +1068,17 @@
           "Google Chrome.app"
         ],
         "brew_cask": "google-chrome"
+      },
+      "linux": {
+        "binary": "google-chrome",
+        "deb_packages": [
+          "google-chrome-stable"
+        ],
+        "flatpak": "com.google.Chrome",
+        "flatpak_arches": [
+          "x64",
+          "arm64"
+        ]
       }
     },
     {
@@ -1021,7 +1120,7 @@
       "display_name_pattern": "PowerShell(?: \\d.*)?",
       "homepage": "https://github.com/PowerShell/PowerShell",
       "repository": "PowerShell/PowerShell",
-      "source_evidence": "Windows winget Microsoft.PowerShell",
+      "source_evidence": "Windows winget Microsoft.PowerShell; Additional source: Homebrew powershell and PowerShell GitHub release checksums",
       "architectures": [
         "x64",
         "arm64"
@@ -1030,6 +1129,30 @@
       "notes": "Installed via winget (Microsoft.PowerShell) for system-wide MSI and Windows Terminal integration.",
       "package_managers": {
         "winget": "Microsoft.PowerShell"
+      },
+      "mac": {
+        "binary": "pwsh",
+        "brew_formula": "powershell"
+      },
+      "linux": {
+        "binary": "pwsh",
+        "deb_packages": [
+          "powershell"
+        ],
+        "releases": {
+          "x64": {
+            "version": "7.7.1",
+            "asset": "powershell_7.7.1-1.deb_amd64.deb",
+            "url": "https://github.com/PowerShell/PowerShell/releases/download/v7.7.1/powershell_7.7.1-1.deb_amd64.deb",
+            "sha256": "1ffa95b01af211cfaa694874125ed8944bae4003d08dc62aa000da9913b745da"
+          },
+          "arm64": {
+            "version": "7.7.1",
+            "asset": "powershell_7.7.1-1.deb_arm64.deb",
+            "url": "https://github.com/PowerShell/PowerShell/releases/download/v7.7.1/powershell_7.7.1-1.deb_arm64.deb",
+            "sha256": "2d6e2df5e949943bc2c4e0f21aa4d1ed6287ec724e9989bce0ec75ec58848b7c"
+          }
+        }
       }
     },
     {
@@ -1053,7 +1176,7 @@
       "name": "飞书 (Feishu)",
       "display_name_pattern": "(?:飞书|Feishu)(?: \\d.*)?",
       "homepage": "https://www.feishu.cn/",
-      "source_evidence": "Windows winget ByteDance.Feishu; macOS Homebrew cask feishu",
+      "source_evidence": "Windows winget ByteDance.Feishu; macOS Homebrew cask feishu; Linux Flathub cn.feishu.Feishu",
       "architectures": [
         "x64",
         "arm64"
@@ -1069,6 +1192,18 @@
           "Lark.app"
         ],
         "brew_cask": "feishu"
+      },
+      "linux": {
+        "binary": "feishu",
+        "deb_packages": [
+          "bytedance-feishu",
+          "feishu"
+        ],
+        "flatpak": "cn.feishu.Feishu",
+        "flatpak_arches": [
+          "x64",
+          "arm64"
+        ]
       }
     },
     {
@@ -1076,7 +1211,7 @@
       "name": "百度网盘",
       "display_name_pattern": "(?:百度网盘|BaiduNetdisk)(?: \\d.*)?",
       "homepage": "https://pan.baidu.com/",
-      "source_evidence": "Windows winget Baidu.BaiduNetdisk; macOS Homebrew cask baidunetdisk",
+      "source_evidence": "Windows winget Baidu.BaiduNetdisk; macOS Homebrew cask baidunetdisk; Linux Flathub com.baidu.NetDisk",
       "architectures": [
         "x64",
         "arm64"
@@ -1091,6 +1226,16 @@
           "BaiduNetdisk_mac.app"
         ],
         "brew_cask": "baidunetdisk"
+      },
+      "linux": {
+        "binary": "baidunetdisk",
+        "deb_packages": [
+          "baidunetdisk"
+        ],
+        "flatpak": "com.baidu.NetDisk",
+        "flatpak_arches": [
+          "x64"
+        ]
       }
     },
     {
@@ -1098,7 +1243,7 @@
       "name": "UU远程",
       "display_name_pattern": "(?:UU远程|UURemote)(?: \\d.*)?",
       "homepage": "https://gv.163.com/",
-      "source_evidence": "Windows winget NetEase.UURemote; macOS Homebrew cask uuremote",
+      "source_evidence": "Windows winget NetEase.UURemote; macOS Homebrew cask uuremote; Additional source: https://uuyc.163.com/install.sh (version-checked SHA-256, refresh when the vendor updates the download)",
       "architectures": [
         "x64",
         "arm64"
@@ -1110,6 +1255,19 @@
       },
       "mac": {
         "brew_cask": "uuremote"
+      },
+      "linux": {
+        "deb_packages": [
+          "uuyc"
+        ],
+        "releases": {
+          "x64": {
+            "version": "4.50.0.7156-1",
+            "asset": "nrd-uuyc_4.50.0.7156-1_amd64.deb",
+            "url": "https://api.nrd.nie.163.com/api/v1/release/dl/8?channel=gwqd",
+            "sha256": "bab02c29816cbf4daa36177542849a657551e2084d668daf473216f4e68b9171"
+          }
+        }
       }
     },
     {
@@ -1117,7 +1275,7 @@
       "name": "ChatGPT",
       "display_name_pattern": "ChatGPT(?: \\d.*)?",
       "homepage": "https://openai.com/chatgpt/download/",
-      "source_evidence": "Windows winget OpenAI.ChatGPT; macOS Homebrew cask chatgpt",
+      "source_evidence": "Windows winget OpenAI.ChatGPT; macOS Homebrew cask chatgpt; Additional source: OpenAI ChatGPT APT stable index",
       "architectures": [
         "x64",
         "arm64"
@@ -1131,7 +1289,29 @@
         "app_names": [
           "ChatGPT.app"
         ],
-        "brew_cask": "chatgpt"
+        "brew_cask": "chatgpt",
+        "architectures": [
+          "arm64"
+        ]
+      },
+      "linux": {
+        "deb_packages": [
+          "chatgpt"
+        ],
+        "releases": {
+          "x64": {
+            "version": "26.1215.41732",
+            "asset": "chatgpt_26.1215.41732_amd64.deb",
+            "url": "https://persistent.oaistatic.com/codex-app-prod/linux/deb/pool/main/c/chatgpt/chatgpt_26.1215.41732_amd64.deb",
+            "sha256": "35f490c7ccc48228f34078d1f226149cd768b306c2015d8e0538b11101041ba1"
+          },
+          "arm64": {
+            "version": "26.1215.41732",
+            "asset": "chatgpt_26.1215.41732_arm64.deb",
+            "url": "https://persistent.oaistatic.com/codex-app-prod/linux/deb/pool/main/c/chatgpt/chatgpt_26.1215.41732_arm64.deb",
+            "sha256": "aba6d3a47e8504842e1a7ffa415648bc511c50ae81ec0b784f1fbec8d42a1c93"
+          }
+        }
       }
     },
     {
@@ -1139,7 +1319,7 @@
       "name": "Claude",
       "display_name_pattern": "Claude(?: \\d.*)?",
       "homepage": "https://claude.ai/download",
-      "source_evidence": "Windows winget Anthropic.Claude; macOS Homebrew cask claude",
+      "source_evidence": "Windows winget Anthropic.Claude; macOS Homebrew cask claude; Additional source: Anthropic Claude Desktop APT stable index",
       "architectures": [
         "x64",
         "arm64"
@@ -1154,6 +1334,25 @@
           "Claude.app"
         ],
         "brew_cask": "claude"
+      },
+      "linux": {
+        "deb_packages": [
+          "claude-desktop"
+        ],
+        "releases": {
+          "x64": {
+            "version": "19.39161.4",
+            "asset": "claude-desktop_19.39161.4_amd64.deb",
+            "url": "https://downloads.claude.ai/claude-desktop/apt/stable/pool/main/c/claude-desktop/claude-desktop_19.39161.4_amd64.deb",
+            "sha256": "ddd61c133cdafbc7b025a6ef030efe71c2fc99fb78bab394f346dba8a4a686a5"
+          },
+          "arm64": {
+            "version": "19.39161.4",
+            "asset": "claude-desktop_19.39161.4_arm64.deb",
+            "url": "https://downloads.claude.ai/claude-desktop/apt/stable/pool/main/c/claude-desktop/claude-desktop_19.39161.4_arm64.deb",
+            "sha256": "fa8e899133d9e52571f5feb9e8982fa92151b600947d5c7e4ee49bb0b1d49cf5"
+          }
+        }
       }
     },
     {
@@ -1161,7 +1360,7 @@
       "name": "Antigravity",
       "display_name_pattern": "Antigravity(?: \\d.*)?",
       "homepage": "https://antigravity.google/",
-      "source_evidence": "Windows winget Google.Antigravity; macOS Homebrew cask antigravity",
+      "source_evidence": "Windows winget Google.Antigravity; macOS Homebrew cask antigravity; Additional source: Google Linux archive, hashes from nixpkgs antigravity-hub",
       "architectures": [
         "x64",
         "arm64"
@@ -1176,6 +1375,23 @@
           "Antigravity.app"
         ],
         "brew_cask": "antigravity"
+      },
+      "linux": {
+        "binary": "antigravity",
+        "releases": {
+          "x64": {
+            "version": "2.38.0",
+            "asset": "Antigravity.tar.gz",
+            "url": "https://storage.googleapis.com/antigravity-public/antigravity-hub/2.38.0-4725664708952064/linux-x64/Antigravity.tar.gz",
+            "sha256": "7e4ab69b1e5074faf438ec66916bc5a1ece3405447fe1d3815b20ebdee4fe07b"
+          },
+          "arm64": {
+            "version": "2.38.0",
+            "asset": "Antigravity.tar.gz",
+            "url": "https://storage.googleapis.com/antigravity-public/antigravity-hub/2.38.0-4725664708952064/linux-arm/Antigravity.tar.gz",
+            "sha256": "d6e194b8dd237903f44f5721219359d5ab5ef5576779c6dd903869aa7d9ba9f6"
+          }
+        }
       }
     },
     {
@@ -1183,7 +1399,7 @@
       "name": "Antigravity IDE",
       "display_name_pattern": "Antigravity\\ IDE(?: \\([^)]+\\))?(?: \\d.*)?",
       "homepage": "https://antigravity.google/",
-      "source_evidence": "Windows winget Google.AntigravityIDE; macOS Homebrew cask antigravity-ide",
+      "source_evidence": "Windows winget Google.AntigravityIDE; macOS Homebrew cask antigravity-ide; Additional source: Google Linux archive, hashes from nixpkgs antigravity-ide",
       "architectures": [
         "x64",
         "arm64"
@@ -1198,6 +1414,23 @@
           "Antigravity IDE.app"
         ],
         "brew_cask": "antigravity-ide"
+      },
+      "linux": {
+        "binary": "antigravity-ide",
+        "releases": {
+          "x64": {
+            "version": "2.10.0",
+            "asset": "Antigravity IDE.tar.gz",
+            "url": "https://edgedl.me.gvt1.com/edgedl/release2/j0qc3/antigravity/stable/2.10.0-5643617398816768/linux-x64/Antigravity%20IDE.tar.gz",
+            "sha256": "f95d60362a342e7a19186825b4dde57d5031eb9d1c820519a967ed2fc824d09d"
+          },
+          "arm64": {
+            "version": "2.10.0",
+            "asset": "Antigravity IDE.tar.gz",
+            "url": "https://edgedl.me.gvt1.com/edgedl/release2/j0qc3/antigravity/stable/2.10.0-5643617398816768/linux-arm/Antigravity%20IDE.tar.gz",
+            "sha256": "78502e6ee178a341126d0836f0b7a1db8c1dbd61428ab80fdee56f48a06066a3"
+          }
+        }
       }
     },
     {
@@ -1227,7 +1460,7 @@
       "name": "WorkBuddy",
       "display_name_pattern": "WorkBuddy(?: \\d.*)?",
       "homepage": "https://www.workbuddy.cn/",
-      "source_evidence": "Windows winget Tencent.WorkBuddy; macOS Homebrew cask workbuddy-cn",
+      "source_evidence": "Windows winget Tencent.WorkBuddy; macOS Homebrew cask workbuddy-cn; Additional source: https://www.workbuddy.cn/v2/update",
       "architectures": [
         "x64",
         "arm64"
@@ -1242,6 +1475,26 @@
           "WorkBuddy.app"
         ],
         "brew_cask": "workbuddy-cn"
+      },
+      "linux": {
+        "binary": "workbuddy",
+        "deb_packages": [
+          "workbuddy"
+        ],
+        "releases": {
+          "x64": {
+            "version": "5.11.8.45417984",
+            "asset": "WorkBuddy-linux-x64-deb-5.11.8.45417984-2cb2a2cb.deb",
+            "url": "https://download.codebuddy.cn/workbuddy/saas/linux-x64-deb/WorkBuddy-linux-x64-deb-5.11.8.45417984-2cb2a2cb.deb",
+            "sha256": "916d1a8e08f33b0b6376d6fe99d30fe3e15ba680a03f7ebe50237ee8d7576a22"
+          },
+          "arm64": {
+            "version": "5.11.8.45417984",
+            "asset": "WorkBuddy-linux-arm64-deb-5.11.8.45417984-2cb2a2cb.deb",
+            "url": "https://download.codebuddy.cn/workbuddy/saas/linux-arm64-deb/WorkBuddy-linux-arm64-deb-5.11.8.45417984-2cb2a2cb.deb",
+            "sha256": "1981b6665fcc1d1a356c438c54236c1d0e4559b40f5430da48da166e74113e3a"
+          }
+        }
       }
     },
     {
@@ -1257,7 +1510,7 @@
       "installer_args": [
         "/VERYSILENT"
       ],
-      "notes": "Windows 10/11 x64; macOS 13+ Apple Silicon. Windows silent installation starts the tray host and may request UAC. Connect Tailscale or configure LAN/VPN mode separately. Linux Arch packages are not supported by this installer.",
+      "notes": "Windows 10/11 x64; macOS 13+ Apple Silicon. Windows silent installation starts the tray host and may request UAC. Connect Tailscale or configure LAN/VPN mode separately. Native x86_64 Arch Linux with Hyprland is handled by the Linux bootstrap and --tailremote-only.",
       "release": {
         "version": "2.0.0",
         "tag": "v2.0.0",

@@ -26,7 +26,16 @@ from .common_steps import (
 )
 from .context import InstallContext
 from .native_installers import install_go_tool
-from .shell import cmd_exists, http_download, http_get_text, is_proxy_reachable, prepend_path, run_cmd, which
+from .shell import (
+    cmd_exists,
+    http_download,
+    http_get_text,
+    is_proxy_reachable,
+    prepend_path,
+    run_cmd,
+    sha256_file,
+    which,
+)
 
 
 _PROXY_ENV_KEYS: tuple[str, ...] = (
@@ -378,6 +387,55 @@ def _install_apt_or_release(ctx: InstallContext, tool: str, url: str, member: st
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
+def _supports_tailremote(ctx: InstallContext) -> bool:
+    return (
+        ctx.platform.is_linux
+        and not ctx.platform.is_wsl
+        and ctx.platform.arch == 'x64'
+        and cmd_exists('pacman', ctx)
+        and cmd_exists('Hyprland', ctx)
+    )
+
+
+def install_tailremote(ctx: InstallContext) -> bool:
+    """Install the official Arch package without enabling remote access."""
+    if not _supports_tailremote(ctx):
+        ctx.err('TailRemote requires native x86_64 Arch Linux / Omarchy with pacman and Hyprland.')
+        return False
+    if run_cmd(['pacman', '-Q', 'tailremote'], ctx).ok:
+        ctx.log('TailRemote already installed')
+        return True
+
+    name = 'tailremote-x86_64.pkg.tar.zst'
+    ctx.log('Installing TailRemote')
+    with tempfile.TemporaryDirectory() as tmp:
+        package = Path(tmp) / name
+        for base in (
+            'https://github.com/LewisOrton/tailremote/releases/latest/download',
+            'https://dl.tailremote.com/releases/latest',
+        ):
+            try:
+                sums = http_get_text(f'{base}/SHA256SUMS.txt', timeout=60, env=ctx.env)
+                match = re.search(rf'^([a-fA-F0-9]{{64}}) +[*]?{re.escape(name)}$', sums, re.MULTILINE)
+                if not match:
+                    ctx.warn(f'TailRemote checksum missing from {base}')
+                    continue
+                http_download(f'{base}/{name}', package, env=ctx.env)
+            except (OSError, RuntimeError) as exc:
+                ctx.warn(f'TailRemote download failed: {exc}')
+                continue
+            if sha256_file(package) != match[1].upper():
+                ctx.err('TailRemote SHA256 mismatch')
+                return False
+            if not run_cmd(['sudo', 'pacman', '-U', '--needed', '--noconfirm', str(package)], ctx, capture=False).ok:
+                ctx.err('TailRemote installation failed')
+                return False
+            ctx.log('To enable remote access, run: systemctl --user enable --now tailremote-host.service')
+            return True
+    ctx.err('Could not download TailRemote and its checksum')
+    return False
+
+
 def _ensure_tailscale_linux(ctx: InstallContext) -> None:
     if not cmd_exists('tailscale', ctx):
         ctx.log('Installing Tailscale')
@@ -639,6 +697,10 @@ def run_linux_install(ctx: InstallContext) -> int:
             ctx.log('WSL detected (engine version unavailable)')
     else:
         ctx.log('Pure Linux detected')
+
+    # Arch hosts cannot reach the third-party tools step after the APT bootstrap.
+    if _supports_tailremote(ctx):
+        install_tailremote(ctx)
 
     proxy_reachable = _configure_proxy_and_bashrc(ctx)
     ctx.env['DEBIAN_FRONTEND'] = 'noninteractive'

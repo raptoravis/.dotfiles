@@ -125,16 +125,29 @@ def test_mac_and_linux_support_init_desktop_restore(
     monkeypatch.setattr(cli, 'configure_session_proxy_env', lambda *args, **kwargs: False)
     monkeypatch.setattr(cli, 'run_mac_install', lambda ctx: (calls.append('bootstrap'), 0)[1])
     monkeypatch.setattr(cli, 'run_linux_install', lambda ctx: (calls.append('bootstrap'), 0)[1])
-    monkeypatch.setattr(
-        cli,
-        'restore_apps',
-        lambda ctx, *, dry_run, download_only, app_ids: (
-            calls.append('preview' if dry_run else 'download' if download_only else 'desktop'),
-            0,
-        )[1],
-    )
+
+    def restore(ctx: InstallContext, *, dry_run: bool, download_only: bool, app_ids: list[str]) -> int:
+        if app_ids:
+            assert app_ids == ['wetype']
+            assert not dry_run
+            assert not download_only
+            calls.append('wetype')
+        else:
+            calls.append('preview' if dry_run else 'download' if download_only else 'desktop')
+        return 0
+
+    monkeypatch.setattr(cli, 'restore_apps', restore)
     assert cli.main(argv, repo_root=tmp_path) == 0
-    assert calls == expected
+    assert calls == (['bootstrap', 'wetype'] if os_name == 'linux' and not argv else expected)
+
+
+@pytest.mark.parametrize('platform', [PlatformInfo('linux', 'x64', is_wsl=True), PlatformInfo('linux', 'riscv64')])
+def test_skip_default_wetype_on_unsupported_linux(monkeypatch: pytest.MonkeyPatch, platform: PlatformInfo) -> None:
+    """Avoid requesting an unavailable desktop package during bootstrap."""
+    monkeypatch.setattr(cli, 'detect_platform', lambda **kwargs: platform)
+    monkeypatch.setattr(cli, 'run_linux_install', lambda ctx: 0)
+    monkeypatch.setattr(cli, 'restore_apps', lambda *args, **kwargs: pytest.fail('unexpected desktop install'))
+    assert cli.main(['--proxy-url', '']) == 0
 
 
 @pytest.mark.parametrize('os_name', ['mac', 'linux'])

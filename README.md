@@ -60,6 +60,19 @@ The macOS and Windows flows also install [ego lite](https://github.com/citrolabs
 
 Override the dotfiles location with `--dotfiles-dir ...` (or `DOTFILES_DIR=...`).
 
+### Desktop apps
+
+Run `python3 install.py --init` on Linux or macOS to bootstrap the machine and install compatible apps from the [shared Windows, macOS and Linux catalog](common/desktop-apps.json). The installer skips unavailable targets and apps it detects locally.
+
+```bash
+python3 install.py --desktop-apps-only --dry-run
+python3 install.py --init --desktop-apps-only --app qq --app wechat
+```
+
+Linux uses APT, verified downloads and per-user Flathub packages. macOS uses Homebrew, verified downloads and the Mac App Store. Dida requires an Apple account with access to its store listing.
+
+On native x86_64 and ARM64 Linux, the regular bootstrap also installs the unofficial [WeType integration](https://github.com/yu1745/wetype-ime-linux), selects Fcitx 5 at login and enables 微信拼音 by default. Sign out and back in for desktop applications to inherit the input settings. To apply only these changes, run `python3 install.py --init --desktop-apps-only --app wetype`.
+
 ### Cua Driver
 
 The full bootstrap installs [Cua](https://github.com/trycua/cua) via npm and the standalone [Cua Driver](https://cua.ai/docs/cua-driver/quickstart). With Node.js and npm on PATH, run `python install.py --cua-only` on Windows or `python3 install.py --cua-only` on macOS/Linux to run just the Cua setup.

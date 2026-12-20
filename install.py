@@ -2,11 +2,12 @@
 """Unified cross-platform dotfiles bootstrap entry point (Windows / macOS / Linux / WSL2).
 
 Usage:
-    python install.py                         # auto-detect OS and run full install
+    python install.py                         # auto-detect OS and bootstrap (includes WeType on native Linux)
     python install.py --init                  # initial setup, including desktop apps (Win / macOS / Linux)
     python3 install.py --uninstallagents      # uninstall all AI agent CLIs & configs
     python3 install.py --ai-clis-only         # AI coding CLIs only (cargo make)
     python install.py --cua-only              # install Cua and connect cua-driver to installed agents
+    python3 install.py --tailremote-only      # TailRemote host for x86_64 Arch Linux with Hyprland
     python3 install.py --hostname my-wsl      # optional WSL hostname
     python3 install.py --skip-xcode           # macOS: skip Xcode CLT check
     python install.py --proxy-url ""          # disable proxy configuration

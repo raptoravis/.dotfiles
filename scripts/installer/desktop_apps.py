@@ -11,10 +11,11 @@ import tarfile
 import tempfile
 import time
 import urllib.error
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from .context import InstallContext
+from .fcitx5 import configure_fcitx_login, configure_wetype
 from .shell import cmd_exists, http_download, preferred_powershell, run_cmd, sha256_file
 
 
@@ -34,8 +35,20 @@ _MAC_APP_NAME_RE = re.compile(r'^[^/\\]+\.app$')
 _ASSET_PATTERNS: dict[str, re.Pattern[str]] = {
     'windows': re.compile(r'^[\w.+-]+\.(?:exe|msi)$'),
     'mac': re.compile(r'^[\w.+-]+\.(?:dmg|zip|tar\.bz2|tar\.gz)$'),
-    'linux': re.compile(r'^[\w.+-]+(?:\.(?:deb|tar\.bz2|tar\.gz))?$'),
+    'linux': re.compile(r'^(?:[\w.+-]+|Antigravity IDE\.tar\.gz)$'),
 }
+_UU_DOWNLOAD = 'https://api.nrd.nie.163.com/api/v1/release/dl/8?channel=gwqd'
+_VENDOR_ASSETS = {
+    'mac': re.compile(r'https://ima-app\.image\.myqcloud\.com/app/ima\.copilot_universal_[\d._]+\.dmg'),
+    'linux': re.compile(
+        r'https://(?:download\.codebuddy\.cn/workbuddy/saas/linux-(?:x64|arm64)-deb/WorkBuddy-linux-[\w.-]+\.deb'
+        r'|storage\.googleapis\.com/antigravity-public/antigravity-hub/[\d.-]+/linux-(?:x64|arm)/Antigravity\.tar\.gz'
+        r'|edgedl\.me\.gvt1\.com/edgedl/release2/\w+/antigravity/stable/[\d.-]+/linux-(?:x64|arm)/Antigravity%20IDE\.tar\.gz'
+        r'|persistent\.oaistatic\.com/codex-app-prod/linux/deb/pool/main/c/chatgpt/chatgpt_[\d.]+_(?:amd64|arm64)\.deb'
+        r'|downloads\.claude\.ai/claude-desktop/apt/stable/pool/main/c/claude-desktop/claude-desktop_[\d.]+_(?:amd64|arm64)\.deb)'
+    ),
+}
+_FLATPAK_ID_RE = re.compile(r'[A-Za-z][\w-]*(?:\.[A-Za-z][\w-]*){2,}')
 _VALID_ARCHES = frozenset({'x64', 'arm64'})
 # 0 = OK, 3010 = reboot required, 0x8A15002B / 0x8A150061 = already installed / no applicable update
 _WINGET_OK_CODES = frozenset({0, 3010, -1978335189, 2316632107, -1978335135, 2316632161})
@@ -142,7 +155,7 @@ def scan_apps(ctx: InstallContext) -> int:
             )
     report = {
         'schema_version': 1,
-        'scanned_at': datetime.now(UTC).isoformat(),
+        'scanned_at': datetime.now(timezone.utc).isoformat(),  # noqa: UP017 - Python 3.10 on Linux Mint 21
         'platform': 'windows',
         'registry_entries_scanned': len(records),
         'scope': 'Registry GitHub URLs, catalogued candidates, and conventional Electron updater metadata; '
@@ -157,15 +170,20 @@ def scan_apps(ctx: InstallContext) -> int:
 
 
 def validate_platform_release(release: dict, os_name: str = 'windows') -> None:
-    """Require a pinned GitHub release asset with a SHA-256 digest for ``os_name``."""
+    """Require a pinned release asset with a SHA-256 digest for ``os_name``."""
     if not _SHA256_RE.fullmatch(release['sha256']):
         raise ValueError('Missing or invalid SHA-256')
-    if not _GITHUB_RELEASE_URL_RE.fullmatch(release['url']):
-        raise ValueError('Expected a pinned GitHub release download URL')
+    if os_name == 'linux' and release['url'] == _UU_DOWNLOAD:
+        if not re.fullmatch(r'nrd-uuyc_[\d.-]+_amd64\.deb', release['asset']):
+            raise ValueError('Invalid UU Remote installer name')
+        return
+    vendor = _VENDOR_ASSETS.get(os_name)
+    if not _GITHUB_RELEASE_URL_RE.fullmatch(release['url']) and not (vendor and vendor.fullmatch(release['url'])):
+        raise ValueError('Expected a pinned GitHub release or supported vendor download URL')
     pattern = _ASSET_PATTERNS.get(os_name)
     if pattern is None or not pattern.fullmatch(release['asset']):
         raise ValueError(f'Unexpected {os_name} installer asset name: {release["asset"]!r}')
-    if not release['url'].endswith('/' + release['asset']):
+    if not release['url'].endswith('/' + release['asset'].replace(' ', '%20')):
         raise ValueError('Installer name does not match download URL')
 
 
@@ -209,7 +227,10 @@ def validate_mac_spec(spec: dict) -> None:
     """Validate a macOS installation recipe."""
     if not isinstance(spec, dict):
         raise TypeError('mac recipe must be an object')
-    allowed = {'app_names', 'binary', 'brew_cask', 'brew_formula', 'brew_tap', 'brew_tap_url', 'releases'}
+    allowed = {
+        'architectures', 'mas_id', 'app_names', 'binary', 'brew_cask', 'brew_formula', 'brew_tap', 'brew_tap_url',
+        'releases',
+    }
     unknown = set(spec) - allowed
     if unknown:
         raise ValueError(f'Unsupported mac recipe keys: {", ".join(sorted(unknown))}')
@@ -232,6 +253,11 @@ def validate_mac_spec(spec: dict) -> None:
 
 
 def _validate_mac_targets(spec: dict) -> None:
+    if 'mas_id' in spec and (type(spec['mas_id']) is not int or spec['mas_id'] <= 0):
+        raise ValueError('Invalid Mac App Store ID')
+    arches = spec.get('architectures')
+    if arches is not None and (not isinstance(arches, list) or not arches or not set(arches) <= _VALID_ARCHES):
+        raise ValueError('Invalid macOS architectures')
     app_names = spec.get('app_names')
     if app_names is not None and (
         not isinstance(app_names, list)
@@ -245,14 +271,26 @@ def _validate_mac_targets(spec: dict) -> None:
         _validate_releases_map(spec['releases'], 'mac')
 
 
+def _validate_flatpak(spec: dict) -> None:
+    if 'flatpak' in spec or 'flatpak_arches' in spec:
+        arches = spec.get('flatpak_arches')
+        if not _FLATPAK_ID_RE.fullmatch(spec.get('flatpak', '')):
+            raise ValueError('Invalid Flatpak ID')
+        if not isinstance(arches, list) or not arches or not set(arches) <= _VALID_ARCHES:
+            raise ValueError('Invalid Flatpak architectures')
+
+
 def validate_linux_spec(spec: dict) -> None:
     """Validate a Linux installation recipe."""
     if not isinstance(spec, dict):
         raise TypeError('linux recipe must be an object')
-    allowed = {'binary', 'deb_packages', 'apt', 'brew_formula', 'system_provided', 'releases'}
+    allowed = {
+        'flatpak', 'flatpak_arches', 'binary', 'deb_packages', 'apt', 'brew_formula', 'system_provided', 'releases',
+    }
     unknown = set(spec) - allowed
     if unknown:
         raise ValueError(f'Unsupported linux recipe keys: {", ".join(sorted(unknown))}')
+    _validate_flatpak(spec)
     apt_pkg = spec.get('apt')
     if apt_pkg is not None and (not isinstance(apt_pkg, str) or not _PKG_NAME_RE.fullmatch(apt_pkg)):
         raise ValueError(f'Invalid apt package name: {apt_pkg!r}')
@@ -288,7 +326,7 @@ def _cache_root(ctx: InstallContext) -> Path:
 
 
 def _download_verified(ctx: InstallContext, app_id: str, release: dict, cache: Path) -> Path:
-    """Download a pinned GitHub release asset into ``cache`` and verify its SHA-256."""
+    """Download a pinned release asset into ``cache`` and verify its SHA-256."""
     installer = cache / app_id / release['version'] / release['asset']
     if not installer.is_file() or sha256_file(installer).lower() != release['sha256']:
         partial = installer.with_name(installer.name + '.partial')
@@ -678,6 +716,10 @@ def _mac_installed_source(ctx: InstallContext, spec: dict, brew_cache: dict[str,
     binary = spec.get('binary')
     if binary and (cmd_exists(binary, ctx) or (ctx.local_bin / binary).is_file()):
         return 'already installed'
+    if spec.get('mas_id') and cmd_exists('mas', ctx):
+        installed = run_cmd(['mas', 'list'], ctx)
+        if installed.ok and any(line.split()[:1] == [str(spec['mas_id'])] for line in installed.stdout.splitlines()):
+            return 'already installed (Mac App Store)'
     cask = spec.get('brew_cask')
     if cask and cask.split('/')[-1].lower() in _brew_installed_sets(ctx, brew_cache)['casks']:
         return 'already installed (brew cask)'
@@ -745,6 +787,8 @@ def _install_mac_release_asset(ctx: InstallContext, spec: dict, downloaded: Path
 
 
 def _plan_mac_install(ctx: InstallContext, spec: dict, release: dict | None) -> str:
+    if spec.get('mas_id'):
+        return f'mas install {spec["mas_id"]} (Mac App Store)'
     candidates: list[str] = []
     if cmd_exists('brew', ctx):
         if spec.get('brew_cask'):
@@ -779,6 +823,12 @@ def _restore_mac_one(
         ctx.log(f'CACHE {app_id} {release["version"]}: {release["url"]}')
         _download_verified(ctx, app_id, release, cache)
         return
+    if spec.get('mas_id'):
+        if not cmd_exists('mas', ctx) and not _install_via_brew(ctx, 'mas', formula='mas', ensured_taps=ensured_taps):
+            raise RuntimeError('Mac App Store installation requires mas')
+        if not run_cmd(['mas', 'install', str(spec['mas_id'])], ctx, capture=False).ok:
+            raise RuntimeError('Mac App Store installation failed. Check sign-in and regional availability.')
+        return
     if (spec.get('brew_cask') or spec.get('brew_formula')) and _install_via_brew(
         ctx,
         app_id,
@@ -797,6 +847,15 @@ def _restore_mac_one(
     raise RuntimeError(f'No available macOS package manager or release installer for {ctx.platform.arch}')
 
 
+def _has_mac_target(ctx: InstallContext, spec: dict) -> bool:
+    if ctx.platform.arch not in spec.get('architectures', _VALID_ARCHES):
+        return False
+    return bool(
+        spec.get('brew_cask') or spec.get('brew_formula') or spec.get('mas_id')
+        or ctx.platform.arch in spec.get('releases', {})
+    )
+
+
 def _restore_mac_apps(
     ctx: InstallContext, selected: list[dict], *, dry_run: bool, download_only: bool, explicit_selection: bool
 ) -> int:
@@ -806,7 +865,7 @@ def _restore_mac_apps(
     cache = _cache_root(ctx)
     for app in selected:
         spec = app.get('mac')
-        if not spec:
+        if not spec or not _has_mac_target(ctx, spec):
             if explicit_selection:
                 ctx.warn(f'{app["id"]}: not available on macOS')
                 failures += 1
@@ -847,6 +906,8 @@ def _linux_installed_source(ctx: InstallContext, spec: dict, brew_cache: dict[st
     binary = spec.get('binary')
     if binary and (cmd_exists(binary, ctx) or (ctx.local_bin / binary).is_file()):
         return 'already installed'
+    if spec.get('flatpak') and cmd_exists('flatpak', ctx) and run_cmd(['flatpak', 'info', spec['flatpak']], ctx).ok:
+        return 'already installed (Flatpak)'
     for pkg in spec.get('deb_packages') or ():
         if _dpkg_installed(ctx, pkg):
             return 'already installed (dpkg)'
@@ -875,6 +936,85 @@ def _install_via_apt(ctx: InstallContext, app_id: str, package: str) -> bool:
     return False
 
 
+def _build_wetype_plugin(ctx: InstallContext, work: Path) -> Path:
+    """Build the v0.1.8 plugin against older distro libraries."""
+    archive = work / 'source.tar.gz'
+    http_download('https://codeload.github.com/yu1745/wetype-ime-linux/tar.gz/refs/tags/v0.1.8', archive, env=ctx.env)
+    if sha256_file(archive).lower() != 'f67fef292ad2867708d5b731edd1e0a6e74efc140c21465c9914dff9b00f958a':
+        raise ValueError('WeType source SHA-256 mismatch')
+    source = 'wetype-ime-linux-0.1.8/fcitx5-wetype'
+    for command in (
+        ['tar', '-xzf', str(archive), source],
+        ['cmake', '-S', source, '-B', 'build', '-DBUILD_TESTING=OFF', '-DCMAKE_BUILD_TYPE=Release'],
+        ['cmake', '--build', 'build'],
+    ):
+        if not run_cmd(command, ctx, cwd=work, capture=False).ok:
+            raise RuntimeError('WeType plugin build failed. Check CMake, C++20 and Fcitx5 development headers.')
+    return work / 'build/libfcitx5-wetype.so'
+
+
+def _install_wetype(ctx: InstallContext, image: Path) -> None:
+    """Install the unofficial Fcitx 5 integration with the upstream user installer."""
+    if ctx.platform.is_wsl or os.geteuid() == 0:
+        raise RuntimeError('Run WeType as a desktop user on native Linux')
+    version = os.confstr('CS_GNU_LIBC_VERSION') or ''
+    build_plugin = not version or tuple(map(int, version.split()[-1].split('.'))) < (2, 38)
+    if cmd_exists('fcitx5', ctx):
+        build_plugin |= run_cmd(['fcitx5', '--version'], ctx).stdout.strip().startswith('5.0.')
+    packages = []
+    if not cmd_exists('fcitx5', ctx):
+        packages.extend(['fcitx5', 'im-config', 'fcitx5-config-qt', 'fcitx5-frontend-gtk3', 'fcitx5-frontend-qt5'])
+    if ctx.platform.arch == 'arm64' and not cmd_exists('patchelf', ctx):
+        packages.append('patchelf')
+    if build_plugin and cmd_exists('apt-get', ctx):
+        packages.extend(['build-essential', 'cmake', 'libfcitx5core-dev'])
+    if packages and not (
+        cmd_exists('apt-get', ctx)
+        and run_cmd(['sudo', 'apt-get', 'install', '-y', *packages], ctx, capture=False).ok
+    ):
+        raise RuntimeError(f'WeType requires: {", ".join(packages)}')
+    image.chmod(0o755)
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        command = [str(image)]
+        if build_plugin:
+            plugin = _build_wetype_plugin(ctx, work)
+            if not run_cmd([str(image), '--appimage-extract'], ctx, cwd=work).ok:
+                raise RuntimeError('WeType AppImage extraction failed')
+            app = work / 'squashfs-root'
+            shutil.copy2(plugin, app / 'usr/lib/fcitx5' / plugin.name)
+            command = [str(app / 'AppRun')]
+        result = run_cmd(
+            [*command, 'install', '--user'], ctx, env={'APPIMAGE_EXTRACT_AND_RUN': '1'}, capture=False
+        )
+        if not result.ok:
+            raise RuntimeError('WeType installation failed')
+
+
+def _install_antigravity(ctx: InstallContext, archive: Path, binary: str) -> None:
+    """Keep the Electron runtime and resources together under the user's local prefix."""
+    title = 'Antigravity IDE' if binary == 'antigravity-ide' else 'Antigravity'
+    dest = ctx.home / '.local/opt' / binary
+    launcher = ctx.local_bin / binary
+    desktop = ctx.xdg_data_home / 'applications' / f'{binary}.desktop'
+    if dest.exists() or launcher.is_symlink() or desktop.exists() or desktop.is_symlink():
+        raise RuntimeError(f'Existing {title} files found. Preserve them before reinstalling.')
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    ctx.local_bin.mkdir(parents=True, exist_ok=True)
+    desktop.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dest.parent) as work, tarfile.open(archive) as bundle:
+        bundle.extractall(work, filter='data')
+        candidates = list(Path(work).glob(f'*/{binary}'))
+        if len(candidates) != 1 or not candidates[0].is_file():
+            raise RuntimeError(f'Unexpected {title} archive contents')
+        candidates[0].parent.rename(dest)
+    launcher.symlink_to(dest / binary)
+    desktop.write_text(
+        f'[Desktop Entry]\nType=Application\nName={title}\nExec="{launcher}" %U\nCategories=Development;\n',
+        encoding='utf-8',
+    )
+
+
 def _install_linux_release_asset(ctx: InstallContext, spec: dict, downloaded: Path) -> None:
     name_low = downloaded.name.lower()
     if name_low.endswith('.deb'):
@@ -892,6 +1032,9 @@ def _install_linux_release_asset(ctx: InstallContext, spec: dict, downloaded: Pa
     binary = spec.get('binary')
     if not binary:
         raise RuntimeError(f'Linux asset {downloaded.name} requires a binary name')
+    if binary in {'antigravity', 'antigravity-ide'}:
+        _install_antigravity(ctx, downloaded, binary)
+        return
     if name_low.endswith(('.tar.bz2', '.tar.gz')):
         _extract_tar_binary(downloaded, binary, ctx.local_bin)
         return
@@ -901,7 +1044,23 @@ def _install_linux_release_asset(ctx: InstallContext, spec: dict, downloaded: Pa
     dest.chmod(0o755)
 
 
+def _install_flatpak(ctx: InstallContext, app_id: str) -> None:
+    if not cmd_exists('flatpak', ctx) and not _install_via_apt(ctx, 'flatpak', 'flatpak'):
+        raise RuntimeError('Flatpak is required for this desktop app')
+    remote = [
+        'flatpak', '--user', 'remote-add', '--if-not-exists', 'flathub',
+        'https://dl.flathub.org/repo/flathub.flatpakrepo',
+    ]
+    if not run_cmd(remote, ctx, capture=False).ok:
+        raise RuntimeError('Could not configure Flathub for this user')
+    ctx.log(f'RESTORE {app_id}: Flatpak (user)')
+    if not run_cmd(['flatpak', '--user', 'install', '-y', '--noninteractive', 'flathub', app_id], ctx, capture=False).ok:
+        raise RuntimeError(f'Flatpak installation failed for {app_id}')
+
+
 def _plan_linux_install(ctx: InstallContext, spec: dict, release: dict | None) -> str:
+    if spec.get('flatpak'):
+        return f'flatpak --user install flathub {spec["flatpak"]}'
     candidates: list[str] = []
     if spec.get('apt') and cmd_exists('apt-get', ctx):
         candidates.append(f'apt-get install {spec["apt"]}')
@@ -934,6 +1093,9 @@ def _restore_linux_one(
         ctx.log(f'CACHE {app_id} {release["version"]}: {release["url"]}')
         _download_verified(ctx, app_id, release, cache)
         return
+    if spec.get('flatpak'):
+        _install_flatpak(ctx, spec['flatpak'])
+        return
     if spec.get('apt') and _install_via_apt(ctx, app_id, spec['apt']):
         return
     if spec.get('brew_formula') and _install_via_brew(
@@ -943,12 +1105,17 @@ def _restore_linux_one(
     if release is not None:
         ctx.log(f'RESTORE {app_id} {release["version"]}: {release["url"]}')
         downloaded = _download_verified(ctx, app_id, release, cache)
-        _install_linux_release_asset(ctx, spec, downloaded)
+        if app_id == 'wetype':
+            _install_wetype(ctx, downloaded)
+        else:
+            _install_linux_release_asset(ctx, spec, downloaded)
         return
     raise RuntimeError(f'No available Linux package manager or release installer for {ctx.platform.arch}')
 
 
 def _has_linux_target(ctx: InstallContext, spec: dict) -> bool:
+    if spec.get('flatpak'):
+        return not ctx.platform.is_wsl and ctx.platform.arch in spec.get('flatpak_arches', [])
     if spec.get('system_provided') or spec.get('apt') or spec.get('brew_formula'):
         return True
     return ctx.platform.arch in (spec.get('releases') or {})
@@ -962,7 +1129,7 @@ def _restore_linux_apps(
     failures = 0
     cache = _cache_root(ctx)
     for app in selected:
-        spec = app.get('linux')
+        spec = None if ctx.platform.is_wsl and app['id'] in {'wetype', 'uu-remote'} else app.get('linux')
         if not spec or not _has_linux_target(ctx, spec):
             msg = f'not available on linux/{ctx.platform.arch}' if spec else 'not available on linux'
             if explicit_selection:
@@ -973,15 +1140,20 @@ def _restore_linux_apps(
             continue
         try:
             validate_linux_spec(spec)
-            if not download_only:
-                reason = _linux_installed_source(ctx, spec, brew_cache)
-                if reason is not None:
-                    ctx.log(f'SKIP {app["id"]}: {reason}')
-                    continue
-            _restore_linux_one(
-                ctx, app['id'], spec, cache, dry_run=dry_run, download_only=download_only, ensured_taps=ensured_taps
-            )
-        except (OSError, TypeError, ValueError, RuntimeError, urllib.error.URLError) as exc:
+            reason = None if download_only else _linux_installed_source(ctx, spec, brew_cache)
+            if reason:
+                ctx.log(f'SKIP {app["id"]}: {reason}')
+            else:
+                _restore_linux_one(
+                    ctx, app['id'], spec, cache, dry_run=dry_run, download_only=download_only, ensured_taps=ensured_taps
+                )
+            if app['id'] == 'wetype' and not download_only:
+                if dry_run:
+                    ctx.log('PLAN wetype: select Fcitx 5 at login and enable 微信拼音 by default')
+                else:
+                    configure_wetype(ctx)
+                    configure_fcitx_login(ctx)
+        except (OSError, TypeError, ValueError, RuntimeError, tarfile.TarError) as exc:
             ctx.warn(f'{app["id"]}: {exc}')
             failures += 1
     return 1 if failures else 0

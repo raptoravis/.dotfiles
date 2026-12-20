@@ -269,6 +269,11 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
         'wiztree',
     } <= mac_ids
     assert {'orca', 'multica', 'winc', 'clash-verge', 'magpie', 'redis', 'coreutils', 'sqlcmd', '7zip'} <= linux_ids
+    assert {'ima', 'dida', 'weiyun-sync', 'pwsh'} <= mac_ids
+    assert {
+        'wetype', 'qq', 'wechat', 'chrome', 'feishu', 'baidunetdisk', 'pwsh', 'rustyfiles', 'chatgpt',
+        'claude-desktop', 'workbuddy', 'uu-remote', 'antigravity', 'antigravity-ide',
+    } <= linux_ids
     assert 'Microsoft.PowerToys' not in platform_windows._WINGET_APPS
     powertoys = next(app for app in catalog if app['id'] == 'powertoys')
     for display_name in (
@@ -673,6 +678,9 @@ def test_linux_apt_deb_binary_tar_and_system_provided(tmp_path: Path, monkeypatc
         (desktop_apps.validate_mac_spec, {'brew_tap_url': 'https://github.com/a/b'}, 'requires brew_tap'),
         (desktop_apps.validate_mac_spec, {'app_names': ['../Evil.app']}, 'Invalid mac app_names'),
         (desktop_apps.validate_linux_spec, {'apt': 'Bad;Pkg'}, 'Invalid apt package'),
+        (desktop_apps.validate_mac_spec, {'mas_id': -1}, 'Invalid Mac App Store ID'),
+        (desktop_apps.validate_linux_spec, {'flatpak': '--user'}, 'Invalid Flatpak ID'),
+        (desktop_apps.validate_linux_spec, {'flatpak': 'com.qq.QQ'}, 'Invalid Flatpak architectures'),
         (desktop_apps.validate_linux_spec, {'unknown': True}, 'Unsupported linux recipe keys'),
     ],
 )
@@ -680,3 +688,151 @@ def test_invalid_unix_recipes_rejected(validator: object, bad_spec: dict, patter
     """Reject malformed macOS and Linux recipe definitions."""
     with pytest.raises(ValueError, match=pattern):
         validator(bad_spec)  # type: ignore[operator]
+
+
+@pytest.mark.parametrize('arch', ['x64', 'arm64'])
+def test_wetype_user_install(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, arch: str) -> None:
+    """Invoke the verified AppImage as a user installer, without FUSE or sudo."""
+    ctx = _unix_context(tmp_path, 'linux', arch, [])
+    image = tmp_path / 'engine.AppImage'
+    image.touch()
+    commands = []
+
+    def run(argv: list[str], *args: object, **kwargs: object) -> CmdResult:
+        commands.append(argv)
+        if argv[0] == 'fcitx5':
+            return CmdResult(0, stdout='5.1.10')
+        assert kwargs['env'] == {'APPIMAGE_EXTRACT_AND_RUN': '1'}
+        return CmdResult(0)
+
+    monkeypatch.setattr(desktop_apps.os, 'geteuid', lambda: 1000, raising=False)
+    monkeypatch.setattr(desktop_apps.os, 'confstr', lambda key: 'glibc 2.39', raising=False)
+    monkeypatch.setattr(desktop_apps, 'cmd_exists', lambda cmd, ctx: True)
+    monkeypatch.setattr(desktop_apps, 'run_cmd', run)
+    desktop_apps._install_wetype(ctx, image)
+    assert commands == [['fcitx5', '--version'], [str(image), 'install', '--user']]
+
+
+def test_wetype_rejects_modified_source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Do not build an unverified plugin on older distributions."""
+    ctx = _unix_context(tmp_path, 'linux', 'x64', [])
+    monkeypatch.setattr(desktop_apps, 'http_download', lambda url, dest, **kw: dest.write_bytes(b'bad'))
+    with pytest.raises(ValueError, match='source SHA-256 mismatch'):
+        desktop_apps._build_wetype_plugin(ctx, tmp_path)
+
+
+@pytest.mark.parametrize('installed', [True, False])
+def test_wetype_configures_default_on_install_and_rerun(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, installed: bool
+) -> None:
+    """Both a fresh install and a skipped download configure Fcitx 5 exactly once."""
+    app = next(app for app in desktop_apps.load_catalog(Path(__file__).resolve().parents[3]) if app['id'] == 'wetype')
+    ctx = _unix_context(tmp_path, 'linux', 'x64', [app])
+    ctx.env['XDG_CONFIG_HOME'] = str(tmp_path / 'xdg')
+    root = tmp_path / 'xdg/fcitx5'
+    calls = []
+    monkeypatch.setattr(desktop_apps.os, 'geteuid', lambda: 1000, raising=False)
+    monkeypatch.setattr(desktop_apps, 'cmd_exists', lambda cmd, ctx: installed)
+    monkeypatch.setattr(desktop_apps, '_download_verified', lambda *args: tmp_path / 'engine')
+    monkeypatch.setattr(desktop_apps, '_install_wetype', lambda ctx, image: calls.append(image))
+    monkeypatch.setattr('scripts.installer.fcitx5.cmd_exists', lambda *args: False)
+    for dry, cache in [(True, False), (False, True)]:
+        assert desktop_apps.restore_apps(ctx, dry_run=dry, download_only=cache, app_ids=['wetype']) == 0
+        assert not root.exists()
+        assert not (ctx.xdg_config_home / 'autostart').exists()
+    assert desktop_apps.restore_apps(ctx, dry_run=False, download_only=False, app_ids=['wetype']) == 0
+    assert len(calls) == int(not installed)
+    assert (ctx.xdg_config_home / 'autostart/org.fcitx.Fcitx5.desktop').is_file()
+    profile = (root / 'profile').read_text()
+    assert 'DefaultIM=wetype-im' in profile
+    assert 'Name=keyboard-us' in profile
+    assert 'Name=wetype-im' in profile
+    assert '[Behavior]\nActiveByDefault=True' in (root / 'config').read_text()
+
+
+def test_wetype_preserves_groups_layout_and_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Honor GroupOrder, preserving the other group, keyboard, hotkeys and comments."""
+    ctx = _unix_context(tmp_path, 'linux', 'arm64', [])
+    monkeypatch.setattr('scripts.installer.fcitx5.cmd_exists', lambda *args: False)
+    root = ctx.xdg_config_home / 'fcitx5'
+    root.mkdir(parents=True)
+    profile, config = root / 'profile', root / 'config'
+    other = '[Groups/0]\nName=Other\nDefaultIM=rime\n'
+    profile.write_text(
+        other + '[Groups/1]\nName=Work\nDefault Layout=de\nDefaultIM=pinyin\n'
+        '[Groups/1/Items/0]\nName=keyboard-de\n[Groups/1/Items/1]\nName=pinyin\n'
+        '[GroupOrder]\n0=Work\n1=Other\n'
+    )
+    original = '# custom\n[Hotkey/TriggerKeys]\n0=Control+space\n[Behavior]\nActiveByDefault=False\nShareInputState=All\n'
+    config.write_text(original)
+    desktop_apps.configure_wetype(ctx)
+    updated = profile.read_text()
+    assert updated.startswith(other)
+    assert 'Default Layout=de\nDefaultIM=wetype-im' in updated
+    assert 'Name=keyboard-de' in updated
+    assert 'Name=pinyin' in updated
+    assert '[Groups/1/Items/2]\nName=wetype-im' in updated
+    assert config.read_text() == original.replace('False', 'True')
+    desktop_apps.configure_wetype(ctx)
+    assert profile.read_text() == updated
+
+
+def test_linux_flatpak_restore(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Preview without installing, install once, then skip an existing Flatpak."""
+    spec = {'flatpak': 'com.baidu.NetDisk', 'flatpak_arches': ['x64']}
+    ctx = _unix_context(tmp_path, 'linux', 'x64', [{'id': 'baidunetdisk', 'linux': spec}])
+    calls = []
+    monkeypatch.setattr(desktop_apps, 'cmd_exists', lambda name, ctx: name == 'flatpak')
+
+    def run(argv, *args, **kwargs):
+        if argv[1] == 'info':
+            return CmdResult(0 if calls else 1)
+        calls.append(argv)
+        return CmdResult(0)
+
+    monkeypatch.setattr(desktop_apps, 'run_cmd', run)
+    assert desktop_apps.restore_apps(ctx, dry_run=True, download_only=False, app_ids=[]) == 0
+    assert desktop_apps.restore_apps(ctx, dry_run=False, download_only=True, app_ids=[]) == 0
+    assert not calls
+    for _ in range(2):
+        assert desktop_apps.restore_apps(ctx, dry_run=False, download_only=False, app_ids=[]) == 0
+    assert calls[0][:4] == ['flatpak', '--user', 'remote-add', '--if-not-exists']
+    assert calls[1:] == [['flatpak', '--user', 'install', '-y', '--noninteractive', 'flathub', 'com.baidu.NetDisk']]
+    ctx.platform = PlatformInfo('linux', 'arm64')
+    assert not desktop_apps._has_linux_target(ctx, spec)
+
+
+def test_mac_store_restore(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Use mas only during an actual restore and respect the App Store inventory."""
+    ctx = _unix_context(tmp_path, 'mac', 'arm64', [{'id': 'dida', 'mac': {'mas_id': 966085870}}])
+    calls = []
+    monkeypatch.setattr(desktop_apps, 'cmd_exists', lambda name, ctx: name == 'mas')
+
+    def run(argv, *args, **kwargs):
+        if argv == ['mas', 'list']:
+            return CmdResult(0, stdout='966085870 Dida' if calls else '')
+        calls.append(argv)
+        return CmdResult(0)
+
+    monkeypatch.setattr(desktop_apps, 'run_cmd', run)
+    assert desktop_apps.restore_apps(ctx, dry_run=True, download_only=False, app_ids=[]) == 0
+    assert not calls
+    for _ in range(2):
+        assert desktop_apps.restore_apps(ctx, dry_run=False, download_only=False, app_ids=[]) == 0
+    assert calls == [['mas', 'install', '966085870']]
+
+
+@pytest.mark.parametrize('binary', ['antigravity', 'antigravity-ide'])
+def test_linux_google_archive(tmp_path: Path, binary: str) -> None:
+    """Keep all Electron runtime files next to the executable and add a menu entry."""
+    ctx = _unix_context(tmp_path, 'linux', 'x64', [])
+    archive = tmp_path / 'bundle.tar.gz'
+    with tarfile.open(archive, 'w:gz') as bundle:
+        for name in (binary, 'resources/app.asar'):
+            info = tarfile.TarInfo('App Folder/' + name)
+            info.mode = 0o755
+            bundle.addfile(info)
+    desktop_apps._install_linux_release_asset(ctx, {'binary': binary}, archive)
+    assert (ctx.local_bin / binary).is_file()
+    assert (ctx.local_bin / binary).resolve().with_name('resources').joinpath('app.asar').is_file()
+    assert (ctx.xdg_data_home / 'applications' / f'{binary}.desktop').is_file()
