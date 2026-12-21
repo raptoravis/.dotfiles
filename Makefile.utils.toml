@@ -186,12 +186,9 @@ script = [
 # ==========================
 
 [tasks.deploy]
-description = "Deploy dotfiles via dotter (alias for 'dotfiles' task)"
-script = [
-    "echo '--- Deploying dotfiles with dotter ---'",
-    "dotter -v",
-    "echo '✓ Dotfiles deployed successfully'",
-]
+description = "Deploy dotfiles and run Dotter post-deploy hooks"
+command = "dotter"
+args = ["-v"]
 
 [tasks.dotfiles-check]
 description = "Validate dotfiles configuration without deploying"

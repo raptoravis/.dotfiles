@@ -1,5 +1,6 @@
-# Clash Verge Rev 订阅扩展规则。直连 RustDesk 注册服务器，优先于订阅中的代理规则。
+# Clash Verge Rev 订阅扩展规则。直连 RustDesk 中继端口和注册服务器。
 prepend:
+  - AND,((DOMAIN-SUFFIX,rustdesk.com),(DST-PORT,21117),(NETWORK,TCP)),DIRECT
   - DOMAIN,rs-ny.rustdesk.com,DIRECT
 append: []
 delete: []
