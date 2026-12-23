@@ -87,7 +87,6 @@ Microsoft Coreutils 与 Microsoft PowerToys 已从普通 winget 列表移至本�
 | `chatgpt` | winget `OpenAI.ChatGPT` | Brew cask `chatgpt` | — | [openai.com/chatgpt](https://openai.com/chatgpt/download/) |
 | `claude-desktop` | winget `Anthropic.Claude` | Brew cask `claude` | — | [claude.ai/download](https://claude.ai/download) |
 | `antigravity` | winget `Google.Antigravity` | Brew cask `antigravity` | — | [antigravity.google](https://antigravity.google/) |
-| `antigravity-ide` | winget `Google.AntigravityIDE` | Brew cask `antigravity-ide` | — | [antigravity.google](https://antigravity.google/) |
 | `grok-bot` | winget `xAI.GrokBot` | Brew cask `grok-bot` | — | [x.ai/bot](https://x.ai/bot) |
 | `workbuddy` | winget `Tencent.WorkBuddy` | Brew cask `workbuddy-cn` | — | [workbuddy.cn](https://www.workbuddy.cn/) |
 | `rustdesk` | MSI (x64) | DMG (x64, arm64) | DEB (x64, arm64), Arch (x64) | [RustDesk 1.5.0](https://github.com/rustdesk/rustdesk/releases/tag/1.5.0) |

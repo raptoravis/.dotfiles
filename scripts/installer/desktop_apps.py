@@ -37,7 +37,7 @@ _MAC_APP_NAME_RE = re.compile(r'^[^/\\]+\.app$')
 _ASSET_PATTERNS: dict[str, re.Pattern[str]] = {
     'windows': re.compile(r'^[\w.+-]+\.(?:exe|msi)$'),
     'mac': re.compile(r'^[\w.+-]+\.(?:dmg|zip|tar\.bz2|tar\.gz)$'),
-    'linux': re.compile(r'^(?:[\w.+-]+|Antigravity IDE\.tar\.gz)$'),
+    'linux': re.compile(r'^[\w.+-]+$'),
 }
 _UU_DOWNLOAD = 'https://api.nrd.nie.163.com/api/v1/release/dl/8?channel=gwqd'
 _VENDOR_ASSETS = {
@@ -45,7 +45,6 @@ _VENDOR_ASSETS = {
     'linux': re.compile(
         r'https://(?:download\.codebuddy\.cn/workbuddy/saas/linux-(?:x64|arm64)-deb/WorkBuddy-linux-[\w.-]+\.deb'
         r'|storage\.googleapis\.com/antigravity-public/antigravity-hub/[\d.-]+/linux-(?:x64|arm)/Antigravity\.tar\.gz'
-        r'|edgedl\.me\.gvt1\.com/edgedl/release2/\w+/antigravity/stable/[\d.-]+/linux-(?:x64|arm)/Antigravity%20IDE\.tar\.gz'
         r'|persistent\.oaistatic\.com/codex-app-prod/linux/deb/pool/main/c/chatgpt/chatgpt_[\d.]+_(?:amd64|arm64)\.deb'
         r'|downloads\.claude\.ai/claude-desktop/apt/stable/pool/main/c/claude-desktop/claude-desktop_[\d.]+_(?:amd64|arm64)\.deb)'
     ),
@@ -327,8 +326,24 @@ def _cache_root(ctx: InstallContext) -> Path:
     return xdg_cache / 'dotfiles' / 'desktop-app-installers'
 
 
+def _vendored_installer(ctx: InstallContext, app_id: str, release: dict) -> Path | None:
+    """Return the repo-bundled installer ``common/vendor/<app_id>/<asset>`` when its SHA-256 matches the pin.
+
+    Bundled installers break the bootstrap loop for apps (e.g. Clash Verge) that are needed to reach the
+    network which a normal download would require.
+    """
+    bundled = ctx.dotfiles_dir / 'common' / 'vendor' / app_id / release['asset']
+    if bundled.is_file() and sha256_file(bundled).lower() == release['sha256']:
+        return bundled
+    return None
+
+
 def _download_verified(ctx: InstallContext, app_id: str, release: dict, cache: Path) -> Path:
-    """Download a pinned release asset into ``cache`` and verify its SHA-256."""
+    """Resolve a pinned release asset (repo-bundled first, else download into ``cache``) and verify its SHA-256."""
+    bundled = _vendored_installer(ctx, app_id, release)
+    if bundled is not None:
+        ctx.log(f'VENDORED {app_id} {release["version"]}: {bundled}')
+        return bundled
     installer = cache / app_id / release['version'] / release['asset']
     if not installer.is_file() or sha256_file(installer).lower() != release['sha256']:
         partial = installer.with_name(installer.name + '.partial')
@@ -536,6 +551,18 @@ def _restore_windows_release(ctx: InstallContext, app: dict, cache: Path, *, dow
     _confirm_registration(app, timeout=0 if wait_for_exit else 300)
 
 
+def _install_via_windows_package_managers(
+    ctx: InstallContext, app: dict, pkg_mgrs: dict, ensured_buckets: set[str]
+) -> bool:
+    scoop_spec = pkg_mgrs.get('scoop')
+    if scoop_spec and _install_via_scoop(
+        ctx, app, scoop_spec, ensured_buckets, bucket_url=pkg_mgrs.get('scoop_bucket_url')
+    ):
+        return True
+    winget_id = pkg_mgrs.get('winget')
+    return bool(winget_id and _install_via_winget(ctx, app, winget_id))
+
+
 def _restore_windows_one(
     ctx: InstallContext,
     app: dict,
@@ -563,15 +590,12 @@ def _restore_windows_one(
         _restore_windows_release(ctx, app, cache, download_only=True)
         return
 
-    if pkg_mgrs:
-        scoop_spec = pkg_mgrs.get('scoop')
-        if scoop_spec and _install_via_scoop(
-            ctx, app, scoop_spec, ensured_buckets, bucket_url=pkg_mgrs.get('scoop_bucket_url')
-        ):
-            return
-        winget_id = pkg_mgrs.get('winget')
-        if winget_id and _install_via_winget(ctx, app, winget_id):
-            return
+    if release is not None and _vendored_installer(ctx, app['id'], release):
+        _restore_windows_release(ctx, app, cache, download_only=False)
+        return
+
+    if pkg_mgrs and _install_via_windows_package_managers(ctx, app, pkg_mgrs, ensured_buckets):
+        return
 
     if release is not None:
         _restore_windows_release(ctx, app, cache, download_only=False)
@@ -833,6 +857,10 @@ def _restore_mac_one(
         if not run_cmd(['mas', 'install', str(spec['mas_id'])], ctx, capture=False).ok:
             raise RuntimeError('Mac App Store installation failed. Check sign-in and regional availability.')
         return
+    if release is not None and _vendored_installer(ctx, app_id, release):
+        downloaded = _download_verified(ctx, app_id, release, cache)
+        _install_mac_release_asset(ctx, spec, downloaded)
+        return
     if (spec.get('brew_cask') or spec.get('brew_formula')) and _install_via_brew(
         ctx,
         app_id,
@@ -1008,7 +1036,7 @@ def _install_wetype(ctx: InstallContext, image: Path) -> None:
 
 def _install_antigravity(ctx: InstallContext, archive: Path, binary: str) -> None:
     """Keep the Electron runtime and resources together under the user's local prefix."""
-    title = 'Antigravity IDE' if binary == 'antigravity-ide' else 'Antigravity'
+    title = 'Antigravity'
     dest = ctx.home / '.local/opt' / binary
     launcher = ctx.local_bin / binary
     desktop = ctx.xdg_data_home / 'applications' / f'{binary}.desktop'
@@ -1042,7 +1070,7 @@ def _install_linux_release_asset(ctx: InstallContext, spec: dict, downloaded: Pa
     binary = spec.get('binary')
     if not binary:
         raise RuntimeError(f'Linux asset {downloaded.name} requires a binary name')
-    if binary in {'antigravity', 'antigravity-ide'}:
+    if binary == 'antigravity':
         _install_antigravity(ctx, downloaded, binary)
         return
     if name_low.endswith(('.tar.bz2', '.tar.gz')):
@@ -1102,6 +1130,10 @@ def _restore_linux_one(
             return
         ctx.log(f'CACHE {app_id} {release["version"]}: {release["url"]}')
         _download_verified(ctx, app_id, release, cache)
+        return
+    if release is not None and app_id != 'wetype' and _vendored_installer(ctx, app_id, release):
+        downloaded = _download_verified(ctx, app_id, release, cache)
+        _install_linux_release_asset(ctx, spec, downloaded, app_id=app_id)
         return
     if spec.get('flatpak'):
         _install_flatpak(ctx, spec['flatpak'])

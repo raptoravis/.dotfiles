@@ -105,6 +105,46 @@ def test_download_only_reuses_verified_cache(desktop_context: InstallContext, mo
     assert desktop_apps.restore_apps(desktop_context, dry_run=False, download_only=True, app_ids=[]) == 0
 
 
+@pytest.mark.parametrize('payload', [b'installer', b'tampered'])
+def test_vendored_installer_is_preferred_over_download(
+    desktop_context: InstallContext, monkeypatch: pytest.MonkeyPatch, payload: bytes
+) -> None:
+    """Use the repo-bundled installer offline; ignore it when its digest does not match the pin."""
+    bundled = desktop_context.dotfiles_dir / 'common' / 'vendor' / 'example' / 'setup.exe'
+    bundled.parent.mkdir(parents=True)
+    bundled.write_bytes(payload)
+    calls = []
+
+    def download(url: str, dest: Path, **kwargs: object) -> None:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(b'installer')
+
+    def run(argv: list[str], *args: object, **kwargs: object) -> CmdResult:
+        calls.append(argv)
+        monkeypatch.setattr(desktop_apps, 'installed_apps', lambda: [{'DisplayName': 'Example'}])
+        return CmdResult(0)
+
+    if payload == b'installer':
+        monkeypatch.setattr(desktop_apps, 'http_download', lambda *a, **k: pytest.fail('Unexpected download'))
+    else:
+        monkeypatch.setattr(desktop_apps, 'http_download', download)
+    monkeypatch.setattr(desktop_apps, 'run_cmd', run)
+    assert desktop_apps.restore_apps(desktop_context, dry_run=False, download_only=False, app_ids=[]) == 0
+    assert any(str(bundled) in arg for arg in calls[0]) == (payload == b'installer')
+
+
+def test_clash_verge_installers_are_bundled_for_every_platform() -> None:
+    """Keep the proxy client installable without network access on all supported platforms."""
+    root = Path(__file__).resolve().parents[3]
+    app = next(a for a in desktop_apps.load_catalog(root) if a['id'] == 'clash-verge')
+    releases = [app['release'], app['mac']['releases']['arm64'], app['linux']['releases']['x64']]
+    assert len(releases) == 3
+    for release in releases:
+        bundled = root / 'common' / 'vendor' / 'clash-verge' / release['asset']
+        assert bundled.is_file(), bundled
+        assert desktop_apps.sha256_file(bundled).lower() == release['sha256']
+
+
 def test_updater_metadata_and_repo_detection(tmp_path: Path) -> None:
     """Discover GitHub updater provenance without relying on application folder names."""
     resources = tmp_path / 'unusual-folder' / 'resources'
@@ -241,7 +281,6 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
         'chatgpt',
         'claude-desktop',
         'antigravity',
-        'antigravity-ide',
         'grok-bot',
         'workbuddy',
         'powertoys',
@@ -266,7 +305,6 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
         'chatgpt',
         'claude-desktop',
         'antigravity',
-        'antigravity-ide',
         'grok-bot',
         'workbuddy',
         'rustdesk',
@@ -277,7 +315,7 @@ def test_checked_in_catalogue_has_valid_recipes() -> None:
     assert {'ima', 'dida', 'weiyun-sync', 'pwsh'} <= mac_ids
     assert {
         'wetype', 'qq', 'wechat', 'chrome', 'feishu', 'baidunetdisk', 'pwsh', 'rustyfiles', 'chatgpt',
-        'claude-desktop', 'workbuddy', 'uu-remote', 'antigravity', 'antigravity-ide', 'rustdesk',
+        'claude-desktop', 'workbuddy', 'uu-remote', 'antigravity', 'rustdesk',
     } <= linux_ids
     assert 'Microsoft.PowerToys' not in platform_windows._WINGET_APPS
     powertoys = next(app for app in catalog if app['id'] == 'powertoys')
@@ -959,9 +997,9 @@ def test_mac_store_restore(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     assert calls == [['mas', 'install', '966085870']]
 
 
-@pytest.mark.parametrize('binary', ['antigravity', 'antigravity-ide'])
-def test_linux_google_archive(tmp_path: Path, binary: str) -> None:
+def test_linux_google_archive(tmp_path: Path) -> None:
     """Keep all Electron runtime files next to the executable and add a menu entry."""
+    binary = 'antigravity'
     ctx = _unix_context(tmp_path, 'linux', 'x64', [])
     archive = tmp_path / 'bundle.tar.gz'
     with tarfile.open(archive, 'w:gz') as bundle:

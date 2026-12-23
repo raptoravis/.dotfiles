@@ -1435,45 +1435,6 @@
       }
     },
     {
-      "id": "antigravity-ide",
-      "name": "Antigravity IDE",
-      "display_name_pattern": "Antigravity\\ IDE(?: \\([^)]+\\))?(?: \\d.*)?",
-      "homepage": "https://antigravity.google/",
-      "source_evidence": "Windows winget Google.AntigravityIDE; macOS Homebrew cask antigravity-ide; Additional source: Google Linux archive, hashes from nixpkgs antigravity-ide",
-      "architectures": [
-        "x64",
-        "arm64"
-      ],
-      "installer_args": [],
-      "notes": "Installed via winget (Google.AntigravityIDE) on Windows and Homebrew cask (antigravity-ide) on macOS.",
-      "package_managers": {
-        "winget": "Google.AntigravityIDE"
-      },
-      "mac": {
-        "app_names": [
-          "Antigravity IDE.app"
-        ],
-        "brew_cask": "antigravity-ide"
-      },
-      "linux": {
-        "binary": "antigravity-ide",
-        "releases": {
-          "x64": {
-            "version": "2.10.0",
-            "asset": "Antigravity IDE.tar.gz",
-            "url": "https://edgedl.me.gvt1.com/edgedl/release2/j0qc3/antigravity/stable/2.10.0-5643617398816768/linux-x64/Antigravity%20IDE.tar.gz",
-            "sha256": "f95d60362a342e7a19186825b4dde57d5031eb9d1c820519a967ed2fc824d09d"
-          },
-          "arm64": {
-            "version": "2.10.0",
-            "asset": "Antigravity IDE.tar.gz",
-            "url": "https://edgedl.me.gvt1.com/edgedl/release2/j0qc3/antigravity/stable/2.10.0-5643617398816768/linux-arm/Antigravity%20IDE.tar.gz",
-            "sha256": "78502e6ee178a341126d0836f0b7a1db8c1dbd61428ab80fdee56f48a06066a3"
-          }
-        }
-      }
-    },
-    {
       "id": "grok-bot",
       "name": "Grok Bot",
       "display_name_pattern": "Grok\\ Bot(?: \\d.*)?",
