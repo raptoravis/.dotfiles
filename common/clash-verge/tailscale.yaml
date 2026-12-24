@@ -1,0 +1,18 @@
+# Clash Verge Rev 全局扩展配置。保持 Tailscale 控制面、P2P 打洞、DERP 和虚拟网段直连。
+rules:
+  - PROCESS-NAME,tailscaled.exe,DIRECT
+  - PROCESS-NAME,tailscale-ipn.exe,DIRECT
+  - PROCESS-NAME,tailscale.exe,DIRECT
+  - PROCESS-NAME,tailscaled,DIRECT
+  - PROCESS-NAME,Tailscale,DIRECT
+  - PROCESS-NAME,IPNExtension,DIRECT
+  - PROCESS-NAME,tailscale,DIRECT
+  - IP-CIDR,100.64.0.0/10,DIRECT,no-resolve
+  - IP-CIDR6,fd7a:115c:a1e0::/48,DIRECT,no-resolve
+fake-ip-filter:
+  - +.tailscale.com
+  - +.tailscale.io
+  - +.ts.net
+route-exclude-address:
+  - 100.64.0.0/10
+  - fd7a:115c:a1e0::/48
