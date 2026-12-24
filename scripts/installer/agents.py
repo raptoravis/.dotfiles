@@ -815,23 +815,6 @@ def install_grok_yunxing_plugin(ctx: InstallContext) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _clean_legacy_windows_agy_junctions(gemini_dest: Path, yunxing_src: Path) -> None:
-    if not gemini_dest.is_dir():
-        return
-    src_prefix = str(yunxing_src.resolve()).rstrip('\\/').lower() + os.sep
-    for entry in gemini_dest.iterdir():
-        try:
-            st = entry.lstat()
-            reparse = getattr(st, 'st_file_attributes', 0) & getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 0x0400)
-            if not (stat.S_ISLNK(st.st_mode) or reparse):
-                continue
-            target = str(entry.readlink()).removeprefix('\\\\?\\')
-            if str(Path(target).resolve()).lower().startswith(src_prefix):
-                entry.rmdir()
-        except OSError:
-            continue
-
-
 def _link_yunxing_skills(ctx: InstallContext, yunxing_src: Path) -> None:
     skills_root = yunxing_src / 'skills'
     if not skills_root.is_dir():
@@ -841,8 +824,7 @@ def _link_yunxing_skills(ctx: InstallContext, yunxing_src: Path) -> None:
     gemini_dest = ctx.home / '.gemini' / 'config' / 'skills'
     pi_dest.mkdir(parents=True, exist_ok=True)
     omp_dest.mkdir(parents=True, exist_ok=True)
-    if not ctx.platform.is_windows:
-        gemini_dest.mkdir(parents=True, exist_ok=True)
+    gemini_dest.mkdir(parents=True, exist_ok=True)
 
     ctx.log('Linking yunxing skills into pi / omp / agy')
     agy_buckets: list[str] = []
@@ -856,12 +838,13 @@ def _link_yunxing_skills(ctx: InstallContext, yunxing_src: Path) -> None:
             name = skill_dir.name
             ensure_skill_link(skill_dir, pi_dest / name, ctx=ctx)
             ensure_skill_link(skill_dir, omp_dest / name, ctx=ctx)
-            if not ctx.platform.is_windows:
-                ensure_skill_link(skill_dir, gemini_dest / name, ctx=ctx)
+            ensure_skill_link(skill_dir, gemini_dest / name, ctx=ctx)
 
+    # Keep skills.json entries on Windows alongside ~/.gemini/config/skills junctions so
+    # both directory-scanning hosts (e.g. Orca slash picker) and Antigravity manifest
+    # discovery stay in sync.
     if ctx.platform.is_windows and agy_buckets:
         register_agy_skill_entries(agy_buckets, ctx.home / '.gemini' / 'config' / 'skills.json', ctx=ctx)
-        _clean_legacy_windows_agy_junctions(gemini_dest, yunxing_src)
 
 
 def _install_herdr_skills(ctx: InstallContext) -> None:

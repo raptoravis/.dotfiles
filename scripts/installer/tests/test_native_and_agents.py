@@ -808,3 +808,42 @@ def test_configure_git_global_and_ssh_proxy(tmp_path: Path, monkeypatch: pytest.
     # Second run is byte-for-byte idempotent.
     common_steps.configure_ssh_github_443(ctx)
     assert (ctx.home / '.ssh' / 'config').read_text(encoding='utf-8') == ssh_cfg
+
+
+@pytest.mark.parametrize('os_name', ['windows', 'linux'])
+def test_link_yunxing_skills_links_agy_dir_on_all_platforms(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, os_name: str
+) -> None:
+    """Link yunxing skills into pi/omp/agy on every OS and keep Windows skills.json registered."""
+    ctx = _make_ctx(tmp_path, os_name=os_name)
+    yunxing_src = tmp_path / 'yunxing'
+    for rel in ('skills/engineering/new-raw', 'skills/productivity/cap'):
+        skill_dir = yunxing_src / rel
+        skill_dir.mkdir(parents=True)
+        (skill_dir / 'SKILL.md').write_text('---\nname: test\n---\n', encoding='utf-8')
+
+    linked: list[tuple[Path, Path]] = []
+    monkeypatch.setattr(agents, 'ensure_skill_link', lambda target, link, **_kw: linked.append((target, link)) or True)
+
+    agents._link_yunxing_skills(ctx, yunxing_src)
+
+    expected_links = {
+        (yunxing_src / 'skills' / 'engineering' / 'new-raw', ctx.home / '.pi' / 'agent' / 'skills' / 'new-raw'),
+        (yunxing_src / 'skills' / 'engineering' / 'new-raw', ctx.home / '.omp' / 'agent' / 'skills' / 'new-raw'),
+        (yunxing_src / 'skills' / 'engineering' / 'new-raw', ctx.home / '.gemini' / 'config' / 'skills' / 'new-raw'),
+        (yunxing_src / 'skills' / 'productivity' / 'cap', ctx.home / '.pi' / 'agent' / 'skills' / 'cap'),
+        (yunxing_src / 'skills' / 'productivity' / 'cap', ctx.home / '.omp' / 'agent' / 'skills' / 'cap'),
+        (yunxing_src / 'skills' / 'productivity' / 'cap', ctx.home / '.gemini' / 'config' / 'skills' / 'cap'),
+    }
+    assert set(linked) == expected_links
+
+    skills_json = ctx.home / '.gemini' / 'config' / 'skills.json'
+    if os_name == 'windows':
+        assert json.loads(skills_json.read_text(encoding='utf-8')) == {
+            'entries': [
+                {'path': '~/.local/share/yunxing/skills/engineering'},
+                {'path': '~/.local/share/yunxing/skills/productivity'},
+            ]
+        }
+    else:
+        assert not skills_json.exists()
