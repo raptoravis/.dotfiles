@@ -6,10 +6,24 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 
 $title = [PropertyCondition]::new([AutomationElement]::NameProperty, 'Clash Verge')
-$windows = [AutomationElement]::RootElement.FindAll([TreeScope]::Children, $title)
-$window = $windows | Where-Object {
-    (Get-Process -Id $_.Current.ProcessId).ProcessName -eq 'clash-verge'
-} | Select-Object -First 1
+function Find-VergeWindow {
+    [AutomationElement]::RootElement.FindAll([TreeScope]::Children, $title) | Where-Object {
+        (Get-Process -Id $_.Current.ProcessId).ProcessName -eq 'clash-verge'
+    } | Select-Object -First 1
+}
+
+$window = Find-VergeWindow
+if (-not $window) {
+    # Running in the tray with the main window closed: relaunching hands off to the single instance, which reopens it.
+    $exe = (Get-Process -Name 'clash-verge' -ErrorAction SilentlyContinue | Select-Object -First 1).Path
+    if ($exe) {
+        Start-Process -FilePath $exe
+        for ($i = 0; $i -lt 25 -and -not $window; $i++) {
+            Start-Sleep -Milliseconds 200
+            $window = Find-VergeWindow
+        }
+    }
+}
 if (-not $window) {
     throw 'Clash Verge window unavailable.'
 }
