@@ -601,6 +601,74 @@ def test_omp_delta_update_avoids_full_download(tmp_path: Path, monkeypatch: pyte
     assert [str(exe), 'update'] in calls
 
 
+def test_omp_delta_update_retries_transient_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify transient `omp update` failures (e.g. ECONNRESET) retry before falling back to full download."""
+    ctx = _make_ctx(tmp_path, os_name='windows', arch='x64')
+    exe = ctx.omp_install_dir / 'omp.exe'
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b'old-omp')
+
+    payload_sha = hashlib.sha256(b'new-omp').hexdigest()
+    monkeypatch.setattr(
+        native_installers,
+        'http_get_json',
+        lambda *_a, **_k: {
+            'build': {'version': '19.8.12'},
+            'file': {'name': 'omp-windows-x64.exe', 'sha256': payload_sha},
+            'download': 'https://dl.stencil.so/builds/omp/19.8.12/omp-windows-x64.exe',
+        },
+    )
+    monkeypatch.setattr(native_installers.time, 'sleep', lambda _s: None)
+
+    state = {'ver': '19.8.11', 'update_attempts': 0}
+
+    def fake_run(argv: list[str], *_a: object, **_k: object) -> CmdResult:
+        if argv[1:] == ['--version']:
+            return CmdResult(0, f'omp/{state["ver"]}\n')
+        if argv[1:] == ['update']:
+            state['update_attempts'] += 1
+            if state['update_attempts'] == 1:
+                return CmdResult(1)
+            state['ver'] = '19.8.12'
+            return CmdResult(0)
+        return CmdResult(1)
+
+    monkeypatch.setattr(native_installers, 'run_cmd', fake_run)
+    monkeypatch.setattr(
+        native_installers, 'http_download_parallel', lambda *_a, **_k: pytest.fail('Unexpected full download')
+    )
+    monkeypatch.setattr(native_installers, '_run_ps1_url', lambda *_a, **_k: pytest.fail('Unexpected ps1 fallback'))
+
+    assert native_installers.install_omp_native(ctx) is True
+    assert state['update_attempts'] == 2
+
+
+def test_omp_delta_update_skips_retries_when_exit_zero_unupdated(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify a clean exit-0 `omp update` that leaves version unchanged falls back immediately without retries."""
+    ctx = _make_ctx(tmp_path, os_name='windows', arch='x64')
+    exe = ctx.omp_install_dir / 'omp.exe'
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b'old-omp')
+
+    update_attempts = {'count': 0}
+
+    def fake_run(argv: list[str], *_a: object, **_k: object) -> CmdResult:
+        if argv[1:] == ['--version']:
+            return CmdResult(0, 'omp/19.8.11\n')
+        if argv[1:] == ['update']:
+            update_attempts['count'] += 1
+            return CmdResult(0)
+        return CmdResult(1)
+
+    monkeypatch.setattr(native_installers, 'run_cmd', fake_run)
+    monkeypatch.setattr(native_installers.time, 'sleep', lambda _s: pytest.fail('Unexpected retry backoff'))
+
+    assert native_installers._try_omp_delta_update(ctx, exe, '19.8.11', '19.8.12') is False
+    assert update_attempts['count'] == 1
+
+
 def test_omp_fresh_install_uses_github_mirror_and_verifies_sha256(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

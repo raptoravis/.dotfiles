@@ -324,3 +324,65 @@ def test_http_download_parallel_reassembles_ranges_and_falls_back(tmp_path: Path
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_http_download_parallel_retries_expired_redirect_and_caps_chunk_timeout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify parallel range chunks cap socket timeout and retry fallback URL when a signed redirect returns 403."""
+    payload = b'x' * 524_288  # 2 x 256 KiB chunks
+    seen_timeouts: list[int] = []
+    seen_urls: list[str] = []
+
+    class _RangeResp:
+        def __init__(self, data: bytes, *, final_url: str, status: int = 206) -> None:
+            self._data = data
+            self._pos = 0
+            self._final_url = final_url
+            self.status = status
+            self.headers = {'Accept-Ranges': 'bytes', 'Content-Length': str(len(payload))}
+
+        def __enter__(self) -> _RangeResp:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def geturl(self) -> str:
+            return self._final_url
+
+        def read(self, size: int = -1) -> bytes:
+            if self._pos >= len(self._data):
+                return b''
+            chunk = self._data[self._pos :] if size < 0 else self._data[self._pos : self._pos + size]
+            self._pos += len(chunk)
+            return chunk
+
+    class _RedirectOpener:
+        def open(self, req: urllib.request.Request, timeout: int = 30) -> _RangeResp:
+            if req.get_method() == 'HEAD':
+                return _RangeResp(b'', final_url='https://cdn.example.invalid/signed?exp=1', status=200)
+            seen_timeouts.append(timeout)
+            seen_urls.append(req.full_url)
+            if 'cdn.example.invalid' in req.full_url:
+                raise urllib.error.HTTPError(req.full_url, 403, 'Forbidden', {}, None)
+            rng = req.get_header('Range') or ''
+            start_s, end_s = rng.removeprefix('bytes=').split('-', 1)
+            return _RangeResp(payload[int(start_s) : int(end_s) + 1], final_url=req.full_url, status=206)
+
+    monkeypatch.setattr(shell, '_build_url_opener', lambda _env=None: _RedirectOpener())
+
+    dest = tmp_path / 'redirected.bin'
+    shell.http_download_parallel(
+        'https://origin.example.invalid/omp.exe',
+        dest,
+        timeout=300,
+        connections=2,
+        chunk_size=262_144,
+        min_size=1024,
+        show_progress=False,
+    )
+    assert dest.read_bytes() == payload
+    assert all(t == shell._PARALLEL_CHUNK_TIMEOUT for t in seen_timeouts)
+    assert any('cdn.example.invalid' in u for u in seen_urls)
+    assert any('origin.example.invalid' in u for u in seen_urls)

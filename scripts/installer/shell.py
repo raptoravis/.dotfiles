@@ -510,6 +510,8 @@ def http_download(
 _PARALLEL_MIN_SIZE = 4 * 1024 * 1024
 _PARALLEL_CHUNK_SIZE = 4 * 1024 * 1024
 _PARALLEL_READ_BLOCK = 262_144
+_PARALLEL_CHUNK_TIMEOUT = 30
+_REDIRECT_EXPIRED_STATUSES = frozenset({401, 403, 404, 410})
 
 
 def _probe_range_download(
@@ -574,6 +576,16 @@ class _DownloadProgress:
         return f'  {self._done / mb:.1f} / {self._total / mb:.1f} MB ({pct:3d}%) - {speed:.2f} MB/s'
 
 
+def _should_retry_range_chunk_error(exc: BaseException, *, using_redirect: bool) -> bool:
+    if _should_retry_http_error(exc):
+        return True
+    return (
+        using_redirect
+        and isinstance(exc, urllib.error.HTTPError)
+        and exc.code in _REDIRECT_EXPIRED_STATUSES
+    )
+
+
 def _stream_range_response(
     resp: Any,
     start: int,
@@ -583,6 +595,7 @@ def _stream_range_response(
     write_lock: threading.Lock,
     progress: _DownloadProgress,
     written_out: list[int],
+    cancel_event: threading.Event,
 ) -> None:
     status = getattr(resp, 'status', None)
     if status is None and hasattr(resp, 'getcode'):
@@ -590,14 +603,14 @@ def _stream_range_response(
     if status != 206:
         raise OSError(f'Range request returned HTTP {status} instead of 206')
     offset = start
-    while block := resp.read(_PARALLEL_READ_BLOCK):
+    while not cancel_event.is_set() and (block := resp.read(_PARALLEL_READ_BLOCK)):
         with write_lock:
             out.seek(offset)
             out.write(block)
             progress.add(len(block))
         offset += len(block)
         written_out[0] += len(block)
-    if written_out[0] != expected:
+    if not cancel_event.is_set() and written_out[0] != expected:
         raise http.client.IncompleteRead(b'', expected - written_out[0])
 
 
@@ -614,10 +627,13 @@ def _download_range_chunk(
     req_headers: dict[str, str],
     timeout: int,
     retries: int,
+    cancel_event: threading.Event,
 ) -> None:
     expected = end - start + 1
     attempts = max(1, retries)
     for attempt in range(1, attempts + 1):
+        if cancel_event.is_set():
+            return
         target_url = primary_url if attempt == 1 else fallback_url
         req = urllib.request.Request(target_url, headers={**req_headers, 'Range': f'bytes={start}-{end}'})  # noqa: S310
         written_out = [0]
@@ -631,14 +647,17 @@ def _download_range_chunk(
                     write_lock=write_lock,
                     progress=progress,
                     written_out=written_out,
+                    cancel_event=cancel_event,
                 )
         except _HTTP_RETRYABLE_EXCEPTIONS as exc:
             if written_out[0]:
                 with write_lock:
                     progress.add(-written_out[0])
-            if not _should_retry_http_error(exc) or attempt >= attempts:
+            if cancel_event.is_set():
+                return
+            if not _should_retry_range_chunk_error(exc, using_redirect=target_url != fallback_url) or attempt >= attempts:
                 raise
-            time.sleep(float(attempt))
+            cancel_event.wait(float(attempt))
         else:
             return
 
@@ -672,36 +691,43 @@ def http_download_parallel(
     step = max(chunk_size, 262_144)
     ranges = [(pos, min(pos + step - 1, total - 1)) for pos in range(0, total, step)]
     workers = min(connections, len(ranges))
+    chunk_timeout = min(timeout, _PARALLEL_CHUNK_TIMEOUT)
     dest.parent.mkdir(parents=True, exist_ok=True)
     write_lock = threading.Lock()
+    cancel_event = threading.Event()
     progress = _DownloadProgress(total, enabled=show_progress)
 
     try:
         with dest.open('wb') as init_f:
             init_f.truncate(total)
-        with (
-            dest.open('r+b') as out,
-            concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool,
-        ):
-            futures = [
-                pool.submit(
-                    _download_range_chunk,
-                    opener,
-                    final_url,
-                    url,
-                    start,
-                    end,
-                    out=out,
-                    write_lock=write_lock,
-                    progress=progress,
-                    req_headers=req_headers,
-                    timeout=timeout,
-                    retries=retries,
-                )
-                for start, end in ranges
-            ]
-            for fut in concurrent.futures.as_completed(futures):
-                fut.result()
+        with dest.open('r+b') as out:
+            pool = concurrent.futures.ThreadPoolExecutor(max_workers=workers)
+            try:
+                futures = [
+                    pool.submit(
+                        _download_range_chunk,
+                        opener,
+                        final_url,
+                        url,
+                        start,
+                        end,
+                        out=out,
+                        write_lock=write_lock,
+                        progress=progress,
+                        req_headers=req_headers,
+                        timeout=chunk_timeout,
+                        retries=retries,
+                        cancel_event=cancel_event,
+                    )
+                    for start, end in ranges
+                ]
+                for fut in concurrent.futures.as_completed(futures):
+                    fut.result()
+            except Exception:
+                cancel_event.set()
+                raise
+            finally:
+                pool.shutdown(wait=True, cancel_futures=True)
         progress.finish()
     except Exception as exc:
         dest.unlink(missing_ok=True)

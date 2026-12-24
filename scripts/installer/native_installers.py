@@ -46,6 +46,8 @@ _OPENCODE_VER_PREFIX_RE = re.compile(r'^(?:opencode\s+)?v?')
 _GROK_CHANNELS = frozenset({'stable', 'alpha', 'enterprise'})
 _DEFAULT_OMP_BUILD_URL = 'https://build.stencil.so'
 _OMP_GITHUB_REPO = 'can1357/oh-my-pi'
+_OMP_DELTA_UPDATE_ATTEMPTS = 3
+_OMP_DELTA_UPDATE_TIMEOUT = 180
 _OMP_MANIFEST_CONTEXT = b'stencil.build-manifest.v1\n'
 _SHA256_DER_PREFIX = bytes.fromhex('3031300d060960864801650304020105000420')
 _STENCIL_RELEASE_KEY_MODULUS = (
@@ -431,15 +433,28 @@ def _fetch_verified_omp_manifest(
 
 
 def _try_omp_delta_update(ctx: InstallContext, exe: Path, installed: str, version: str) -> bool:
-    ctx.log(f'  Updating OMP {installed} -> {version} via delta update (`omp update`)')
-    if not run_cmd([str(exe), 'update'], ctx, capture=False).ok:
-        return False
-    ver_res = run_cmd([str(exe), '--version'], ctx)
-    updated = parse_native_version(ver_res.stdout.strip()) if ver_res.ok else None
-    ordering = compare_versions(updated, version) if updated else None
-    if updated and ordering is not None and ordering >= 0:
-        ctx.log(f'  OMP updated to {updated}')
-        return True
+    attempts = _OMP_DELTA_UPDATE_ATTEMPTS
+    for attempt in range(1, attempts + 1):
+        if attempt == 1:
+            ctx.log(f'  Updating OMP {installed} -> {version} via delta update (`omp update`)')
+        else:
+            ctx.log(f'  Retrying OMP delta update ({attempt}/{attempts})')
+        res = run_cmd([str(exe), 'update'], ctx, capture=False, timeout=_OMP_DELTA_UPDATE_TIMEOUT)
+        ver_res = run_cmd([str(exe), '--version'], ctx, timeout=30)
+        updated = parse_native_version(ver_res.stdout.strip()) if ver_res.ok else None
+        ordering = compare_versions(updated, version) if updated else None
+        if updated and ordering is not None and ordering >= 0:
+            ctx.log(f'  OMP updated to {updated}')
+            return True
+        if res.ok:
+            ctx.warn(
+                f'  OMP delta update exited 0 at version {updated or installed}; falling back to full binary download'
+            )
+            return False
+        if attempt < attempts:
+            ctx.warn(f'  OMP delta update attempt {attempt}/{attempts} failed (exit {res.returncode}); retrying')
+            time.sleep(float(attempt))
+    ctx.warn('  OMP delta update failed; falling back to full binary download')
     return False
 
 
