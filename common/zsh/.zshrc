@@ -16,6 +16,22 @@ if [ -z "$PATH_SET" ]; then
   export PATH_SET=1
 fi
 
+# Android SDK
+if [[ -z "$ANDROID_HOME" ]]; then
+  if (( IS_MAC )) && [[ -d "$HOME/Library/Android/sdk" ]]; then
+    export ANDROID_HOME="$HOME/Library/Android/sdk"
+  elif [[ -d "$HOME/Android/Sdk" ]]; then
+    export ANDROID_HOME="$HOME/Android/Sdk"
+  fi
+fi
+if [[ -n "$ANDROID_HOME" && -d "$ANDROID_HOME" ]]; then
+  export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+  for _android_dir in "$ANDROID_HOME/cmdline-tools/latest/bin" "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator"; do
+    [[ -d "$_android_dir" && ":$PATH:" != *":$_android_dir:"* ]] && export PATH="$_android_dir:$PATH"
+  done
+  unset _android_dir
+fi
+
 
 # fpath setup (before compinit)
 if (( IS_MAC )); then
@@ -79,26 +95,6 @@ fi
 
 # mise (runtime version manager)
 eval "$(mise activate zsh)"
-
-# herdr auto-start (interactive shell, not nested, not in editor terminals) —
-# replaces the old tmux auto-start. Bare `herdr` attaches to the running
-# session or starts one (server + attach, like tmux's attach-or-new).
-# `HERDR_ENV=1` is set inside herdr terminals, so skip re-attaching when
-# nested; also skip inside a manual tmux session (`moshi` still uses tmux).
-# Runs in every terminal by default — herdr is the default session manager,
-# and WezTerm (where installed) is just a plain terminal.
-if (( $+commands[herdr] )) \
-   && [[ -o interactive ]] \
-   && [[ -z "$HERDR_ENV" ]] \
-   && [[ -z "$TMUX" ]] \
-   && [[ -z "$VSCODE_INJECTION" ]] \
-   && [[ -z "$INSIDE_EMACS" ]] \
-   && [[ "$TERM_PROGRAM" != "vscode" ]] \
-   && [[ -z "$NO_HERDR" ]]; then
-  # Attach to the running session if exists, else start one. No `exec` —
-  # detaching (ctrl+b q) returns to the shell.
-  herdr
-fi
 
 # bun completions
 [ -s "/Users/jonli/.bun/_bun" ] && source "/Users/jonli/.bun/_bun"
