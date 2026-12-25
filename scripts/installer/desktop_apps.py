@@ -42,7 +42,10 @@ _ASSET_PATTERNS: dict[str, re.Pattern[str]] = {
 }
 _UU_DOWNLOAD = 'https://api.nrd.nie.163.com/api/v1/release/dl/8?channel=gwqd'
 _VENDOR_ASSETS = {
-    'mac': re.compile(r'https://ima-app\.image\.myqcloud\.com/app/ima\.copilot_universal_[\d._]+\.dmg'),
+    'mac': re.compile(
+        r'https://(?:ima-app\.image\.myqcloud\.com/app/ima\.copilot_universal_[\d._]+\.dmg'
+        r'|cdn\.dida365\.cn/download/mac/didalist_[\d._]+\.dmg)'
+    ),
     'linux': re.compile(
         r'https://(?:download\.codebuddy\.cn/workbuddy/saas/linux-(?:x64|arm64)-deb/WorkBuddy-linux-[\w.-]+\.deb'
         r'|storage\.googleapis\.com/antigravity-public/antigravity-hub/[\d.-]+/linux-(?:x64|arm)/Antigravity\.tar\.gz'

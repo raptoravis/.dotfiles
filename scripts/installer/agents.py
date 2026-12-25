@@ -53,6 +53,7 @@ DSH_BUNDLES: tuple[str, ...] = (
 DSH_WEB_EXTRA: tuple[str, ...] = ('dshmarket', 'dsh-context')
 RETIRED_DSH_BOTS: tuple[str, ...] = ('ds-bot', 'dsh-bot')
 
+_DSH_REJECTION_RE = re.compile(r'installation rejected', re.IGNORECASE)
 _DSH_FAILURE_RE = re.compile(
     r'installation rejected|incompatible with dsh|plugin command failed|ERR_PNPM_|error:', re.IGNORECASE
 )
@@ -572,10 +573,19 @@ def dsh_plugin_name(spec: str) -> str:
 
 
 def _dsh_failure_reason(output: str) -> str:
+    lines = output.splitlines()
+    for pattern in (_DSH_REJECTION_RE, _DSH_FAILURE_RE):
+        for line in lines:
+            if pattern.search(line):
+                cleaned = _DSH_REQ_STRIP_RE.sub('', line).strip()
+                return cleaned[:220]
+    return ''
+
+
+def _dsh_allow_version_hint(output: str) -> str:
     for line in output.splitlines():
-        if _DSH_FAILURE_RE.search(line):
-            cleaned = _DSH_REQ_STRIP_RE.sub('', line).strip()
-            return cleaned[:220]
+        if 'to accept the risk, run:' in line and 'allow-version' in line:
+            return line.strip()
     return ''
 
 
@@ -720,10 +730,19 @@ def sync_dsh_tui_launcher(ctx: InstallContext, *, dsh_command: str = 'dsh') -> N
     if installed.get('@deepseek-harness-tui/dsh-tui') == launcher_ver:
         return
     ctx.log(f'Syncing dsh-tui bundle to launcher {launcher_ver}')
-    if not run_cmd(
+    res = run_cmd(
         [dsh_command, 'plugin', '--profile', 'dsh-tui', 'add', f'@deepseek-harness-tui/dsh-tui@{launcher_ver}'], ctx
-    ).ok:
-        ctx.warn(f'  dsh plugin sync @deepseek-harness-tui/dsh-tui@{launcher_ver} failed')
+    )
+    if not res.ok:
+        combined = f'{res.stdout}\n{res.stderr}'
+        reason = _dsh_failure_reason(combined)
+        ctx.warn(
+            f'  dsh plugin sync @deepseek-harness-tui/dsh-tui@{launcher_ver} failed'
+            f'{f": {reason}" if reason else ""}'
+        )
+        hint = _dsh_allow_version_hint(combined)
+        if hint:
+            ctx.log(f'  {hint}')
 
 
 def _cleanup_dsh_cli_retired_plugins(ctx: InstallContext, profiles_root: Path) -> None:

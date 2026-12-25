@@ -1014,13 +1014,13 @@
       "name": "滴答清单",
       "display_name_pattern": "(?:滴答清单|Dida)(?: v?\\d.*)?",
       "homepage": "https://www.dida365.com/",
-      "source_evidence": "Windows winget Appest.Dida; Additional source: https://apps.apple.com/cn/app/id966085870",
+      "source_evidence": "Windows winget Appest.Dida; Additional source: https://dida365.com/static/getApp/download?type=mac",
       "architectures": [
         "x64",
         "arm64"
       ],
       "installer_args": [],
-      "notes": "Installed via winget (Appest.Dida).",
+      "notes": "Installed via winget (Appest.Dida) on Windows and official Dida365 universal DMG on macOS.",
       "package_managers": {
         "winget": "Appest.Dida"
       },
@@ -1030,7 +1030,20 @@
           "Dida.app",
           "TickTick.app"
         ],
-        "mas_id": 966085870
+        "releases": {
+          "x64": {
+            "version": "8.2.70.930",
+            "asset": "didalist_8.2.70_930.dmg",
+            "url": "https://cdn.dida365.cn/download/mac/didalist_8.2.70_930.dmg",
+            "sha256": "c448e822babf70ce58b32f0744a0bedcca7be8b1f562407de511fe81fee1f585"
+          },
+          "arm64": {
+            "version": "8.2.70.930",
+            "asset": "didalist_8.2.70_930.dmg",
+            "url": "https://cdn.dida365.cn/download/mac/didalist_8.2.70_930.dmg",
+            "sha256": "c448e822babf70ce58b32f0744a0bedcca7be8b1f562407de511fe81fee1f585"
+          }
+        }
       }
     },
     {

@@ -412,6 +412,45 @@ def test_dsh_tui_launcher_sync_exact_version_match(tmp_path: Path, monkeypatch: 
     assert adds == []
 
 
+def test_dsh_tui_launcher_sync_surfaces_rejection_over_prior_warning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Report the exact rejection reason and allow-version hint when dsh rejects the TUI sync."""
+    ctx = _make_ctx(tmp_path, os_name='mac')
+    tui_dir = ctx.dsh_home / 'profiles' / 'dsh-tui'
+    tui_dir.mkdir(parents=True)
+    (tui_dir / 'package.json').write_text('{}', encoding='utf-8')
+
+    def fake_run(argv: list[str], *_a: object, **_k: object) -> CmdResult:
+        if argv[:3] == ['npm', 'list', '-g']:
+            return CmdResult(0, '`-- @deepseek-harness-tui/dsh-tui@0.21.3\n')
+        if argv[:4] == ['dsh', 'plugin', '--profile', 'dsh-tui'] and argv[4] == 'list':
+            inv = [
+                {
+                    'name': 'dsh-tui',
+                    'path': '/p',
+                    'dependencies': {'@deepseek-harness-tui/dsh-tui': {'version': '0.20.2'}},
+                }
+            ]
+            return CmdResult(0, json.dumps(inv))
+        stderr = (
+            'dsh: warning: Plugin @deepseek-harness-tui/dsh-tui@0.20.2 is incompatible with dsh 0.3.0-rc.4: '
+            'requirements {"a":"1"}\n'
+            'dsh: installation rejected: Plugin @deepseek-harness-tui/dsh-tui@0.21.3 is incompatible with '
+            'dsh 0.3.0-rc.4: requirements {"a":"2"}\n'
+            'dsh: to accept the risk, run: dsh plugin --profile dsh-tui allow-version '
+            '@deepseek-harness-tui/dsh-tui@0.21.3 --dsh-version 0.3.0-rc.4 --accept-risk\n'
+        )
+        return CmdResult(1, stderr=stderr)
+
+    monkeypatch.setattr(agents, 'run_cmd', fake_run)
+    agents.sync_dsh_tui_launcher(ctx)
+    captured = capsys.readouterr()
+    assert 'Plugin @deepseek-harness-tui/dsh-tui@0.21.3 is incompatible with dsh 0.3.0-rc.4' in captured.out
+    assert '0.20.2' not in captured.out
+    assert 'allow-version @deepseek-harness-tui/dsh-tui@0.21.3 --dsh-version 0.3.0-rc.4 --accept-risk' in captured.out
+
+
 @pytest.mark.parametrize('os_name', ['windows', 'mac', 'linux'])
 def test_cua_install_and_rerun(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, os_name: str) -> None:
     """Install both commands once and reconnect on every run to discover new agents."""
