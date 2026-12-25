@@ -1,5 +1,6 @@
 """RustDesk installation and service setup on native Linux."""
 
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -127,6 +128,82 @@ def test_permission_denied_prints_chown_hint(
         rustdesk, '_disabled', Mock(side_effect=PermissionError(13, 'Permission denied', str(config)))
     )
     rustdesk.disable_udp()
+    err = capsys.readouterr().err
+    assert 'Permission denied' in err
+    assert 'sudo chown -R "$(id -un):$(id -gn)"' in err
+    assert str(config_dir) in err
+
+
+def test_permission_denied_repairs_root_owned_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Automatically chown a root-owned RustDesk config directory and confirm the option."""
+    binary = tmp_path / 'RustDesk'
+    config_dir = tmp_path / 'com.carriez.RustDesk'
+    config = config_dir / 'RustDesk2.toml'
+    binary.touch()
+    config_dir.mkdir()
+    config.write_text("[options]\ndisable-udp = 'Y'\n", encoding='utf-8')
+    monkeypatch.setattr(rustdesk, '_paths', lambda: (binary, config))
+    monkeypatch.setattr(
+        rustdesk,
+        'sys',
+        SimpleNamespace(platform='darwin', stdin=SimpleNamespace(isatty=lambda: True), stderr=sys.stderr),
+    )
+    monkeypatch.setattr(rustdesk.os, 'geteuid', lambda: 501, raising=False)
+    monkeypatch.setattr(rustdesk.os, 'getuid', lambda: 501, raising=False)
+    monkeypatch.setattr(rustdesk.os, 'getgid', lambda: 20, raising=False)
+    monkeypatch.setattr(rustdesk.shutil, 'which', lambda name: '/usr/sbin/chown')
+    monkeypatch.setattr(rustdesk, '_is_root_owned', lambda path: path == config)
+    disabled = Mock(side_effect=[PermissionError(13, 'Permission denied', str(config)), True])
+    monkeypatch.setattr(rustdesk, '_disabled', disabled)
+    run = Mock()
+    monkeypatch.setattr(rustdesk.subprocess, 'run', run)
+    rustdesk.disable_udp()
+    run.assert_called_once_with(
+        ['/usr/bin/sudo', '/usr/sbin/chown', '-R', '-h', '501:20', str(config_dir)],
+        check=True,
+        timeout=120,
+        stderr=None,
+    )
+    captured = capsys.readouterr()
+    assert 'disable-udp=Y confirmed' in captured.out
+    assert captured.err == ''
+
+
+def test_permission_denied_repair_failure_prints_hint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Fall back to the manual chown hint when non-interactive repair fails."""
+    binary = tmp_path / 'RustDesk'
+    config_dir = tmp_path / 'com.carriez.RustDesk'
+    config = config_dir / 'RustDesk2.toml'
+    binary.touch()
+    monkeypatch.setattr(rustdesk, '_paths', lambda: (binary, config))
+    monkeypatch.setattr(
+        rustdesk,
+        'sys',
+        SimpleNamespace(platform='darwin', stdin=SimpleNamespace(isatty=lambda: False), stderr=sys.stderr),
+    )
+    monkeypatch.setattr(rustdesk.os, 'geteuid', lambda: 501, raising=False)
+    monkeypatch.setattr(rustdesk.os, 'getuid', lambda: 501, raising=False)
+    monkeypatch.setattr(rustdesk.os, 'getgid', lambda: 20, raising=False)
+    monkeypatch.delenv('DISPLAY', raising=False)
+    monkeypatch.delenv('WAYLAND_DISPLAY', raising=False)
+    monkeypatch.setattr(rustdesk.shutil, 'which', lambda name: '/usr/sbin/chown')
+    monkeypatch.setattr(rustdesk, '_is_root_owned', lambda path: path == config)
+    monkeypatch.setattr(
+        rustdesk, '_disabled', Mock(side_effect=PermissionError(13, 'Permission denied', str(config)))
+    )
+    run = Mock(side_effect=subprocess.CalledProcessError(1, ['sudo']))
+    monkeypatch.setattr(rustdesk.subprocess, 'run', run)
+    rustdesk.disable_udp()
+    run.assert_called_once_with(
+        ['/usr/bin/sudo', '-n', '/usr/sbin/chown', '-R', '-h', '501:20', str(config_dir)],
+        check=True,
+        timeout=120,
+        stderr=subprocess.DEVNULL,
+    )
     err = capsys.readouterr().err
     assert 'Permission denied' in err
     assert 'sudo chown -R "$(id -un):$(id -gn)"' in err

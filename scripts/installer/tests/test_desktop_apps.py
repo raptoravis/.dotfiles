@@ -677,7 +677,10 @@ def test_mac_prefers_homebrew_with_custom_tap_and_skips_installed(
     """MacOS prefers Homebrew cask (tapping custom URL when needed) and skips existing .app bundles."""
     apps_dir = tmp_path / 'Applications'
     apps_dir.mkdir()
+    input_methods_dir = tmp_path / 'Input Methods'
+    input_methods_dir.mkdir()
     monkeypatch.setattr(desktop_apps, '_MAC_APPLICATIONS_DIR', apps_dir)
+    monkeypatch.setattr(desktop_apps, '_MAC_INPUT_METHODS_DIR', input_methods_dir)
     app = {
         'id': 'antigravity-tools',
         'name': 'Antigravity Tools',
@@ -701,11 +704,32 @@ def test_mac_prefers_homebrew_with_custom_tap_and_skips_installed(
 
     assert desktop_apps.restore_apps(ctx, dry_run=False, download_only=False, app_ids=[]) == 0
     assert ['brew', 'tap', 'lbjlaq/antigravity-manager', 'https://github.com/lbjlaq/Antigravity-Manager'] in commands
-    assert ['brew', 'install', '--cask', '--no-quarantine', 'antigravity-tools'] in commands
+    assert ['brew', 'install', '--cask', 'lbjlaq/antigravity-manager/antigravity-tools'] in commands
 
     # Once .app bundle exists, restore skips without invoking brew.
     (apps_dir / 'Antigravity Tools.app').mkdir()
     monkeypatch.setattr(desktop_apps, 'run_cmd', lambda *a, **k: pytest.fail('Unexpected command'))
+    assert desktop_apps.restore_apps(ctx, dry_run=False, download_only=False, app_ids=[]) == 0
+
+
+def test_mac_detects_installed_input_method_bundle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Detect existing macOS Input Method bundles in /Library/Input Methods and ~/Library/Input Methods."""
+    apps_dir = tmp_path / 'Applications'
+    apps_dir.mkdir()
+    input_methods_dir = tmp_path / 'Input Methods'
+    input_methods_dir.mkdir()
+    monkeypatch.setattr(desktop_apps, '_MAC_APPLICATIONS_DIR', apps_dir)
+    monkeypatch.setattr(desktop_apps, '_MAC_INPUT_METHODS_DIR', input_methods_dir)
+    app = {'id': 'wetype', 'name': 'WeType', 'mac': {'app_names': ['WeType.app'], 'brew_cask': 'wetype'}}
+    ctx = _unix_context(tmp_path, 'mac', 'arm64', [app])
+    monkeypatch.setattr(desktop_apps, 'cmd_exists', lambda cmd, ctx=None: cmd == 'brew')
+
+    (input_methods_dir / 'WeType.app').mkdir()
+    monkeypatch.setattr(desktop_apps, 'run_cmd', lambda *a, **k: pytest.fail('Unexpected command'))
+    assert desktop_apps.restore_apps(ctx, dry_run=False, download_only=False, app_ids=[]) == 0
+
+    (input_methods_dir / 'WeType.app').rmdir()
+    (ctx.home / 'Library' / 'Input Methods' / 'WeType.app').mkdir(parents=True)
     assert desktop_apps.restore_apps(ctx, dry_run=False, download_only=False, app_ids=[]) == 0
 
 

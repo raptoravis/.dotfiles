@@ -103,16 +103,16 @@ def _ensure_homebrew(ctx: InstallContext) -> None:
 def _install_brew_casks_and_extras(ctx: InstallContext) -> None:
     ctx.log('Installing/upgrading WezTerm terminal (optional)')
     if cmd_exists('wezterm', ctx):
-        res = run_cmd(['brew', 'upgrade', '--cask', 'wezterm', '--no-quarantine', '--greedy-latest'], ctx)
+        res = run_cmd(['brew', 'upgrade', '--cask', 'wezterm', '--greedy-latest'], ctx)
         ctx.log('  wezterm upgraded' if res.ok else '  wezterm already up to date')
-    elif not run_cmd(['brew', 'install', '--cask', 'wezterm', '--no-quarantine'], ctx).ok:
+    elif not run_cmd(['brew', 'install', '--cask', 'wezterm'], ctx).ok:
         ctx.warn('  wezterm cask install failed (check Brewfile)')
 
     ctx.log('Installing/upgrading VS Code')
     if cmd_exists('code', ctx):
-        res = run_cmd(['brew', 'upgrade', '--cask', 'visual-studio-code', '--no-quarantine'], ctx)
+        res = run_cmd(['brew', 'upgrade', '--cask', 'visual-studio-code'], ctx)
         ctx.log('  VS Code upgraded' if res.ok else '  VS Code already up to date')
-    elif not run_cmd(['brew', 'install', '--cask', 'visual-studio-code', '--no-quarantine'], ctx).ok:
+    elif not run_cmd(['brew', 'install', '--cask', 'visual-studio-code'], ctx).ok:
         ctx.warn('  VS Code cask install failed (check Brewfile)')
 
     if not cmd_exists('starship', ctx):

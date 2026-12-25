@@ -269,7 +269,7 @@ script = [
     "brew update",
     "brew upgrade",
     "echo --- Updating/Upgrading WezTerm ---",
-    "brew upgrade --cask wezterm --no-quarantine --greedy-latest 2>/dev/null || brew install --cask wezterm 2>/dev/null || echo '  wezterm install/upgrade done'",
+    "brew upgrade --cask wezterm --greedy-latest 2>/dev/null || brew install --cask wezterm 2>/dev/null || echo '  wezterm install/upgrade done'",
 
     "echo --- Updating Python CLI tools ---",
     "uv tool upgrade --all",

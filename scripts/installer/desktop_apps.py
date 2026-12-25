@@ -23,6 +23,7 @@ from .shell import cmd_exists, http_download, preferred_powershell, run_cmd, sha
 
 UNINSTALL_KEY = r'Software\Microsoft\Windows\CurrentVersion\Uninstall'
 _MAC_APPLICATIONS_DIR = Path('/Applications')
+_MAC_INPUT_METHODS_DIR = Path('/Library/Input Methods')
 
 _SHA256_RE = re.compile(r'^[0-9a-f]{64}$')
 _GITHUB_RELEASE_URL_RE = re.compile(r'^https://github\.com/[\w.-]+/[\w.-]+/releases/download/[^\s?#]+$')
@@ -716,18 +717,20 @@ def _install_via_brew(
     if tap and not _ensure_brew_tap(ctx, tap, tap_url, ensured_taps):
         return False
     if cask:
-        ctx.log(f'RESTORE {app_id}: brew install --cask {cask}')
-        res = run_cmd(['brew', 'install', '--cask', '--no-quarantine', cask], ctx, capture=False)
+        target = f'{tap}/{cask}' if tap and '/' not in cask else cask
+        ctx.log(f'RESTORE {app_id}: brew install --cask {target}')
+        res = run_cmd(['brew', 'install', '--cask', target], ctx, capture=False)
         if res.ok:
             return True
-        ctx.warn(f'{app_id}: brew install --cask {cask} failed (exit {res.returncode})')
+        ctx.warn(f'{app_id}: brew install --cask {target} failed (exit {res.returncode})')
         return False
     if formula:
-        ctx.log(f'RESTORE {app_id}: brew install {formula}')
-        res = run_cmd(['brew', 'install', formula], ctx, capture=False)
+        target = f'{tap}/{formula}' if tap and '/' not in formula else formula
+        ctx.log(f'RESTORE {app_id}: brew install {target}')
+        res = run_cmd(['brew', 'install', target], ctx, capture=False)
         if res.ok:
             return True
-        ctx.warn(f'{app_id}: brew install {formula} failed (exit {res.returncode})')
+        ctx.warn(f'{app_id}: brew install {target} failed (exit {res.returncode})')
         return False
     return False
 
@@ -738,8 +741,14 @@ def _install_via_brew(
 
 
 def _mac_installed_source(ctx: InstallContext, spec: dict, brew_cache: dict[str, set[str]]) -> str | None:
+    app_roots = (
+        _MAC_APPLICATIONS_DIR,
+        ctx.home / 'Applications',
+        _MAC_INPUT_METHODS_DIR,
+        ctx.home / 'Library' / 'Input Methods',
+    )
     for app_name in spec.get('app_names') or ():
-        if (_MAC_APPLICATIONS_DIR / app_name).is_dir() or (ctx.home / 'Applications' / app_name).is_dir():
+        if any((root / app_name).is_dir() for root in app_roots):
             return 'already installed'
     binary = spec.get('binary')
     if binary and (cmd_exists(binary, ctx) or (ctx.local_bin / binary).is_file()):
@@ -819,11 +828,17 @@ def _plan_mac_install(ctx: InstallContext, spec: dict, release: dict | None) -> 
         return f'mas install {spec["mas_id"]} (Mac App Store)'
     candidates: list[str] = []
     if cmd_exists('brew', ctx):
+        tap = spec.get('brew_tap')
         if spec.get('brew_cask'):
-            tap_note = f' (tap: {spec["brew_tap"]})' if spec.get('brew_tap') else ''
-            candidates.append(f'brew install --cask {spec["brew_cask"]}{tap_note}')
+            cask = f'{tap}/{spec["brew_cask"]}' if tap and '/' not in spec['brew_cask'] else spec['brew_cask']
+            tap_note = f' (tap: {tap})' if tap else ''
+            candidates.append(f'brew install --cask {cask}{tap_note}')
         elif spec.get('brew_formula'):
-            candidates.append(f'brew install {spec["brew_formula"]}')
+            formula = (
+                f'{tap}/{spec["brew_formula"]}' if tap and '/' not in spec['brew_formula'] else spec['brew_formula']
+            )
+            tap_note = f' (tap: {tap})' if tap else ''
+            candidates.append(f'brew install {formula}{tap_note}')
     if release:
         candidates.append(f'release {release["version"]} ({release["url"]})')
     return _format_plan(candidates)

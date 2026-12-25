@@ -842,6 +842,9 @@
         "winget": "Tencent.WeType"
       },
       "mac": {
+        "app_names": [
+          "WeType.app"
+        ],
         "brew_cask": "wetype"
       },
       "linux": {
@@ -867,13 +870,13 @@
       "name": "QQ",
       "display_name_pattern": "(?:腾讯)?QQ(?: \\d.*)?",
       "homepage": "https://im.qq.com/",
-      "source_evidence": "Windows winget Tencent.QQ.NT; macOS Homebrew cask qq; Linux Flathub com.qq.QQ",
+      "source_evidence": "Windows winget Tencent.QQ.NT; macOS Mac App Store https://apps.apple.com/cn/app/qq/id451108668; Linux Flathub com.qq.QQ",
       "architectures": [
         "x64",
         "arm64"
       ],
       "installer_args": [],
-      "notes": "Installed via official winget package (Tencent.QQ.NT) on Windows and Homebrew cask (qq) on macOS.",
+      "notes": "Installed via official winget package (Tencent.QQ.NT) on Windows and Mac App Store (451108668) on macOS (Homebrew cask qq was disabled upstream).",
       "package_managers": {
         "winget": "Tencent.QQ.NT"
       },
@@ -881,7 +884,7 @@
         "app_names": [
           "QQ.app"
         ],
-        "brew_cask": "qq"
+        "mas_id": 451108668
       },
       "linux": {
         "binary": "qq",
@@ -1292,6 +1295,9 @@
         "winget": "NetEase.UURemote"
       },
       "mac": {
+        "app_names": [
+          "UURemote.app"
+        ],
         "brew_cask": "uuremote"
       },
       "linux": {
