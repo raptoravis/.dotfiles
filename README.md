@@ -62,7 +62,7 @@ Override the dotfiles location with `--dotfiles-dir ...` (or `DOTFILES_DIR=...`)
 
 ### Desktop apps
 
-Running `python3 install.py` (or `python install.py` on Windows) enables desktop app restoration by default (`--init` is kept for compatibility) and installs compatible apps from the [shared Windows, macOS and Linux catalog](common/desktop-apps.json) after bootstrap. The installer skips unavailable targets and apps it detects locally.
+Running `python3 install.py` (or `python install.py` on Windows) enables desktop app restoration by default and installs compatible apps from the [shared Windows, macOS and Linux catalog](common/desktop-apps.json) after bootstrap (pass `--no-init` to skip catalogued desktop apps). The installer skips unavailable targets and apps it detects locally.
 
 ```bash
 python3 install.py --desktop-apps-only --dry-run

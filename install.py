@@ -3,7 +3,7 @@
 
 Usage:
     python install.py                         # full setup, including desktop apps (Win / macOS / Linux)
-    python install.py --init                  # same as default (kept for compatibility)
+    python install.py --no-init               # bootstrap only; skip catalogued desktop apps
     python3 install.py --desktop-apps-only    # restore desktop apps only (supports --app / --dry-run / --download-only)
     python3 install.py --uninstallagents      # uninstall all AI agent CLIs & configs
     python3 install.py --ai-clis-only         # AI coding CLIs only (cargo make)

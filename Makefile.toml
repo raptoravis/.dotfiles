@@ -87,7 +87,7 @@ linux_alias = "linux-core-utils"
 [tasks.windows-core-utils]
 condition = { platforms = ["windows"] }
 command = "python"
-args = ["install.py", "--init", "--desktop-apps-only", "--app", "coreutils"]
+args = ["install.py", "--desktop-apps-only", "--app", "coreutils"]
 
 [tasks.mac-core-utils]
 condition = { platforms = ["mac"] }

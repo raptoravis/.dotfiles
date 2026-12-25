@@ -22,9 +22,9 @@ def _build_parser() -> argparse.ArgumentParser:
         description='Unified cross-platform dotfiles & AI coding-agent bootstrap (Windows / macOS / Linux / WSL2).',
     )
     parser.add_argument(
-        '--init',
+        '--no-init',
         action='store_true',
-        help='Restore catalogued desktop apps after bootstrap (enabled by default; kept for compatibility).',
+        help='Skip restoring catalogued desktop apps after platform bootstrap.',
     )
     parser.add_argument(
         '--uninstallagents',
@@ -96,20 +96,20 @@ def _validate_desktop_args(args: argparse.Namespace, parser: argparse.ArgumentPa
     """Reject ambiguous desktop modes and accidental global dry-run flags."""
     if (args.dry_run or args.download_only or args.app) and not args.desktop_apps_only:
         parser.error('--dry-run, --download-only and --app require --desktop-apps-only')
-    if args.rustdesk_only and (args.init or args.uninstall_agents or args.ai_clis_only):
-        parser.error('--rustdesk-only cannot be combined with --init or agent modes')
-    if args.cua_only and (args.init or args.uninstall_agents or args.ai_clis_only):
-        parser.error('--cua-only cannot be combined with --init or agent modes')
-    if args.init and (args.uninstall_agents or args.ai_clis_only or args.scan_desktop_apps):
-        parser.error('--init cannot be combined with agent-only or inventory modes')
+    if args.rustdesk_only and (args.no_init or args.uninstall_agents or args.ai_clis_only):
+        parser.error('--rustdesk-only cannot be combined with --no-init or agent modes')
+    if args.cua_only and (args.no_init or args.uninstall_agents or args.ai_clis_only):
+        parser.error('--cua-only cannot be combined with --no-init or agent modes')
+    if args.no_init and (
+        args.uninstall_agents or args.ai_clis_only or args.scan_desktop_apps or args.desktop_apps_only
+    ):
+        parser.error('--no-init cannot be combined with desktop-only, agent-only or inventory modes')
     if (args.scan_desktop_apps or args.desktop_apps_only) and (args.uninstall_agents or args.ai_clis_only):
         parser.error('Desktop app modes cannot be combined with agent modes')
     if args.scan_desktop_apps and (os.name != 'nt' or not is_windows):
         parser.error('Desktop app inventory scan (--scan-desktop-apps) requires native Windows')
-    runs_desktop_restore = (
-        args.desktop_apps_only
-        or args.init
-        or not (args.uninstall_agents or args.ai_clis_only or args.cua_only or args.scan_desktop_apps)
+    runs_desktop_restore = args.desktop_apps_only or not (
+        args.no_init or args.uninstall_agents or args.ai_clis_only or args.cua_only or args.scan_desktop_apps
     )
     if runs_desktop_restore and is_windows and os.name != 'nt':
         parser.error('Windows desktop app restore requires native Windows')
@@ -173,7 +173,7 @@ def main(argv: list[str] | None = None, *, repo_root: Path | None = None) -> int
 
 
 def _run_platform_mode(ctx: InstallContext, args: argparse.Namespace) -> int:
-    """Bootstrap the host and restore catalogued desktop apps (same as --init)."""
+    """Bootstrap the host and restore catalogued desktop apps unless --no-init is set."""
     if args.rustdesk_only:
         return restore_apps(ctx, dry_run=False, download_only=False, app_ids=['rustdesk'])
 
@@ -183,6 +183,8 @@ def _run_platform_mode(ctx: InstallContext, args: argparse.Namespace) -> int:
         result = run_mac_install(ctx)
     else:
         result = run_linux_install(ctx)
+    if args.no_init:
+        return result
     if result != 0:
         if ctx.platform.is_linux and ctx.sudo_unavailable:
             ctx.warn('System setup incomplete. Continuing with user-level desktop apps.')

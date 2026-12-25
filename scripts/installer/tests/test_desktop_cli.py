@@ -48,11 +48,10 @@ def desktop_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, 
     ('argv', 'expected'),
     [
         ([], ['bootstrap', 'desktop']),
+        (['--no-init'], ['bootstrap']),
         (['--rustdesk-only'], ['rustdesk']),
-        (['--init'], ['bootstrap', 'desktop']),
         (['--desktop-apps-only'], ['desktop']),
         (['--desktop-apps-only', '--app', 'orca'], ['orca']),
-        (['--init', '--desktop-apps-only'], ['desktop']),
         (['--desktop-apps-only', '--dry-run'], ['preview']),
         (['--desktop-apps-only', '--download-only'], ['download']),
         (['--scan-desktop-apps'], ['scan']),
@@ -61,7 +60,7 @@ def desktop_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, 
 def test_windows_desktop_modes(
     desktop_cli: tuple[Path, list[str]], argv: list[str], expected: list[str]
 ) -> None:
-    """Run full desktop restoration by default and keep --init compatible."""
+    """Run full desktop restoration by default and skip it with --no-init."""
     root, calls = desktop_cli
     assert cli.main(argv, repo_root=root) == 0
     assert calls == expected
@@ -70,28 +69,30 @@ def test_windows_desktop_modes(
 @pytest.mark.parametrize(
     'argv',
     [
-        ['--init', '--ai-clis-only'],
-        ['--init', '--uninstallagents'],
-        ['--init', '--scan-desktop-apps'],
-        ['--init', '--dry-run'],
+        ['--init'],
+        ['--no-init', '--ai-clis-only'],
+        ['--no-init', '--uninstallagents'],
+        ['--no-init', '--scan-desktop-apps'],
+        ['--no-init', '--desktop-apps-only'],
+        ['--no-init', '--dry-run'],
         ['--dry-run'],
         ['--app', 'orca'],
-        ['--rustdesk-only', '--init'],
-        ['--cua-only', '--init'],
+        ['--rustdesk-only', '--no-init'],
+        ['--cua-only', '--no-init'],
         ['--cua-only', '--uninstallagents'],
         ['--cua-only', '--ai-clis-only'],
         ['--cua-only', '--desktop-apps-only', '--dry-run'],
     ],
 )
 def test_invalid_init_modes_have_no_side_effects(desktop_cli: tuple[Path, list[str]], argv: list[str]) -> None:
-    """Reject conflicting flags before any setup runs."""
+    """Reject removed --init and conflicting flags before any setup runs."""
     root, calls = desktop_cli
     with pytest.raises(SystemExit, match='2'):
         cli.main(argv, repo_root=root)
     assert calls == []
 
 
-@pytest.mark.parametrize('argv', [[], ['--init']])
+@pytest.mark.parametrize('argv', [[], ['--no-init']])
 def test_failed_bootstrap_does_not_start_desktop_install(
     desktop_cli: tuple[Path, list[str]], monkeypatch: pytest.MonkeyPatch, argv: list[str]
 ) -> None:
@@ -102,14 +103,23 @@ def test_failed_bootstrap_does_not_start_desktop_install(
     assert calls == []
 
 
-@pytest.mark.parametrize('argv', [[], ['--init']])
 def test_desktop_failure_is_returned_from_bootstrap(
-    desktop_cli: tuple[Path, list[str]], monkeypatch: pytest.MonkeyPatch, argv: list[str]
+    desktop_cli: tuple[Path, list[str]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A failed desktop restore makes the overall initialization fail visibly."""
     root, calls = desktop_cli
     monkeypatch.setattr(cli, 'restore_apps', lambda ctx, **kwargs: 1)
-    assert cli.main(argv, repo_root=root) == 1
+    assert cli.main([], repo_root=root) == 1
+    assert calls == ['bootstrap']
+
+
+def test_no_init_skips_desktop_restore_even_if_it_would_fail(
+    desktop_cli: tuple[Path, list[str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--no-init returns bootstrap status without invoking desktop app restoration."""
+    root, calls = desktop_cli
+    monkeypatch.setattr(cli, 'restore_apps', lambda ctx, **kwargs: 1)
+    assert cli.main(['--no-init'], repo_root=root) == 0
     assert calls == ['bootstrap']
 
 
@@ -126,11 +136,10 @@ def test_desktop_failure_is_returned_from_bootstrap(
     ('argv', 'expected'),
     [
         ([], ['bootstrap', 'desktop']),
+        (['--no-init'], ['bootstrap']),
         (['--rustdesk-only'], ['rustdesk']),
-        (['--init'], ['bootstrap', 'desktop']),
         (['--desktop-apps-only'], ['desktop']),
         (['--desktop-apps-only', '--app', 'antigravity'], ['antigravity']),
-        (['--init', '--desktop-apps-only'], ['desktop']),
         (['--desktop-apps-only', '--dry-run'], ['preview']),
         (['--desktop-apps-only', '--download-only'], ['download']),
     ],
@@ -142,7 +151,7 @@ def test_mac_and_linux_support_init_desktop_restore(
     argv: list[str],
     expected: list[str],
 ) -> None:
-    """Restore the full desktop catalog by default on macOS and Linux while keeping standalone modes."""
+    """Restore the full desktop catalog by default on macOS and Linux, and skip it with --no-init."""
     (tmp_path / '.dotter').mkdir()
     (tmp_path / '.dotter' / 'global.toml').write_text('[common.files]\n', encoding='utf-8')
     calls: list[str] = []
@@ -175,6 +184,21 @@ def test_windows_platform_override_rejected_on_posix(tmp_path: Path, monkeypatch
         cli.main(['--platform', 'windows'], repo_root=tmp_path)
 
 
+def test_windows_platform_override_with_no_init_skips_desktop_restore_on_posix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Allow --platform windows --no-init on POSIX since desktop restoration is skipped."""
+    (tmp_path / '.dotter').mkdir()
+    (tmp_path / '.dotter' / 'global.toml').write_text('[common.files]\n', encoding='utf-8')
+    calls: list[str] = []
+    monkeypatch.setattr(cli, 'os', SimpleNamespace(name='posix', environ={}))
+    monkeypatch.setattr(cli, 'configure_session_proxy_env', lambda *args, **kwargs: False)
+    monkeypatch.setattr(cli, 'run_windows_install', lambda ctx: (calls.append('bootstrap'), 0)[1])
+    monkeypatch.setattr(cli, 'restore_apps', lambda ctx, **kwargs: (calls.append('desktop'), 0)[1])
+    assert cli.main(['--platform', 'windows', '--no-init'], repo_root=tmp_path) == 0
+    assert calls == ['bootstrap']
+
+
 @pytest.mark.parametrize('os_name', ['mac', 'linux'])
 def test_scan_desktop_apps_remains_windows_only(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, os_name: str
@@ -188,12 +212,21 @@ def test_scan_desktop_apps_remains_windows_only(
         cli.main(['--scan-desktop-apps'], repo_root=tmp_path)
 
 
-@pytest.mark.parametrize('argv', [['--proxy-url', ''], ['--init', '--proxy-url', '']])
-@pytest.mark.parametrize(('exit_code', 'expected'), [(1, [[]]), (127, [[]]), (100, [])])
+@pytest.mark.parametrize(
+    ('argv', 'exit_code', 'expected'),
+    [
+        (['--proxy-url', ''], 1, [[]]),
+        (['--proxy-url', ''], 127, [[]]),
+        (['--proxy-url', ''], 100, []),
+        (['--no-init', '--proxy-url', ''], 1, []),
+        (['--no-init', '--proxy-url', ''], 127, []),
+        (['--no-init', '--proxy-url', ''], 100, []),
+    ],
+)
 def test_linux_init_after_base_package_failure(
     monkeypatch: pytest.MonkeyPatch, argv: list[str], exit_code: int, expected: list[list[str]]
 ) -> None:
-    """Continue user installations only on denied sudo and preserve the bootstrap failure."""
+    """Continue user desktop installations only on denied sudo when --no-init is not set."""
     from scripts.installer import platform_linux
     from scripts.installer.shell import CmdResult
 

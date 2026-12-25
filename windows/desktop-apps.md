@@ -16,10 +16,13 @@ python install.py --scan-desktop-apps
 # 预览（Windows / macOS / Linux）：不会下载或安装
 python3 install.py --desktop-apps-only --dry-run
 
-# 换机恢复（Windows / macOS / Linux）：默认即开启 --init，先跑平台 bootstrap，再安装清单中缺失的软件
+# 换机恢复（Windows / macOS / Linux）：先跑平台 bootstrap，再安装清单中缺失的软件
 python3 install.py
 
-# 只安装桌面软件，不运行其他初始化步骤（--init 仍兼容保留，不再强制要求）
+# 只运行平台 bootstrap，跳过清单中的桌面软件恢复
+python3 install.py --no-init
+
+# 只安装桌面软件，不运行其他初始化步骤
 python3 install.py --desktop-apps-only
 
 # 只恢复指定项目；--app 可以重复
@@ -31,8 +34,8 @@ python3 install.py --desktop-apps-only --download-only
 
 单独安装 RustDesk 时，Windows 运行 `python install.py --rustdesk-only`，macOS 和 Linux 运行 `python3 install.py --rustdesk-only`。
 
-Windows / macOS / Linux 下直接运行 `install.py`（等价于 `install.py --init`）均先运行各自平台的基础配置，成功后再安装清单中缺失且支持当前平台与架构的软件；WSL 会自动跳过 RustDesk、微信输入法、Flameshot、UU Remote 与 Flatpak 项目。
-使用 `--desktop-apps-only` 也可以直接执行安装（无需再显式传 `--init`，传了仍兼容）。
+Windows / macOS / Linux 下直接运行 `install.py` 均先运行各自平台的基础配置，成功后再安装清单中缺失且支持当前平台与架构的软件；传入 `--no-init` 可跳过桌面软件恢复；WSL 会自动跳过 RustDesk、微信输入法、Flameshot、UU Remote 与 Flatpak 项目。
+使用 `--desktop-apps-only` 可直接执行桌面软件安装。
 `--dry-run` 和 `--download-only` 不执行安装。
 Microsoft Coreutils 与 Microsoft PowerToys 已从普通 winget 列表移至本清单；原来的 cargo coreutils 备用安装也已移除。
 `cargo make windows-core-utils` 也调用同一份 Coreutils 配方。

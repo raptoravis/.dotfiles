@@ -6,8 +6,8 @@ See [desktop-apps.md](desktop-apps.md) and [../common/desktop-apps.json](../comm
 cross-platform catalog (Windows Scoop/winget, macOS Homebrew, Linux apt/deb, and verified GitHub Release fallbacks).
 Run `python install.py --scan-desktop-apps` on Windows to refresh the local inventory, or
 `python3 install.py --desktop-apps-only --dry-run` on Windows/macOS/Linux to preview restoration.
-Desktop application restoration is enabled by default (`--init` is kept for compatibility): use `python3 install.py`
-for full setup, or `python3 install.py --desktop-apps-only` for just these apps.
+Desktop application restoration is enabled by default: use `python3 install.py`
+for full setup, `python3 install.py --no-init` for bootstrap only, or `python3 install.py --desktop-apps-only` for just these apps.
 
 ## Disable 'Microsoft Hotkeys'
 
