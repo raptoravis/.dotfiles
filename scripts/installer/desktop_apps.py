@@ -844,6 +844,21 @@ def _plan_mac_install(ctx: InstallContext, spec: dict, release: dict | None) -> 
     return _format_plan(candidates)
 
 
+def _install_via_mas(ctx: InstallContext, app_id: str, mas_id: int, ensured_taps: set[str]) -> None:
+    if not cmd_exists('mas', ctx) and not _install_via_brew(ctx, 'mas', formula='mas', ensured_taps=ensured_taps):
+        raise RuntimeError('Mac App Store installation requires mas')
+    app_arg = str(mas_id)
+    ctx.log(f'RESTORE {app_id}: mas install {app_arg}')
+    if run_cmd(['mas', 'install', app_arg], ctx, capture=False).ok:
+        return
+    ctx.log(f'RESTORE {app_id}: mas get {app_arg} (acquiring free App Store app)')
+    if not run_cmd(['mas', 'get', app_arg], ctx, capture=False).ok:
+        raise RuntimeError(
+            f'Mac App Store installation failed. Check sign-in and regional availability, '
+            f'or claim it once in App Store (mas open {app_arg}).'
+        )
+
+
 def _restore_mac_one(
     ctx: InstallContext,
     app_id: str,
@@ -867,10 +882,7 @@ def _restore_mac_one(
         _download_verified(ctx, app_id, release, cache)
         return
     if spec.get('mas_id'):
-        if not cmd_exists('mas', ctx) and not _install_via_brew(ctx, 'mas', formula='mas', ensured_taps=ensured_taps):
-            raise RuntimeError('Mac App Store installation requires mas')
-        if not run_cmd(['mas', 'install', str(spec['mas_id'])], ctx, capture=False).ok:
-            raise RuntimeError('Mac App Store installation failed. Check sign-in and regional availability.')
+        _install_via_mas(ctx, app_id, spec['mas_id'], ensured_taps)
         return
     if release is not None and _vendored_installer(ctx, app_id, release):
         downloaded = _download_verified(ctx, app_id, release, cache)

@@ -1021,6 +1021,26 @@ def test_mac_store_restore(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     assert calls == [['mas', 'install', '966085870']]
 
 
+def test_mac_store_falls_back_to_mas_get(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Fall back from mas install to mas get for unacquired free App Store apps."""
+    ctx = _unix_context(tmp_path, 'mac', 'arm64', [{'id': 'dida', 'mac': {'mas_id': 966085870}}])
+    calls: list[list[str]] = []
+    monkeypatch.setattr(desktop_apps, 'cmd_exists', lambda name, ctx: name == 'mas')
+
+    def run(argv: list[str], *args: object, **kwargs: object) -> CmdResult:
+        if argv == ['mas', 'list']:
+            return CmdResult(0, stdout='')
+        calls.append(argv)
+        return CmdResult(1 if argv[:2] == ['mas', 'install'] else 0)
+
+    monkeypatch.setattr(desktop_apps, 'run_cmd', run)
+    assert desktop_apps.restore_apps(ctx, dry_run=False, download_only=False, app_ids=[]) == 0
+    assert calls == [['mas', 'install', '966085870'], ['mas', 'get', '966085870']]
+    assert 'RESTORE dida: mas install 966085870' in capsys.readouterr().out
+
+
 def test_linux_google_archive(tmp_path: Path) -> None:
     """Keep all Electron runtime files next to the executable and add a menu entry."""
     binary = 'antigravity'
