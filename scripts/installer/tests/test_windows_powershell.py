@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -233,4 +234,178 @@ def test_http_get_bytes_retries_transient_errors_only(monkeypatch: pytest.Monkey
     with pytest.raises(urllib.error.HTTPError):
         shell.http_get_bytes('https://example.invalid/missing', retries=3)
     assert attempts['count'] == 1
+
+
+def _seed_scoop_core(scoop_root: Path, *, with_shim: bool = True) -> Path:
+    scoop_ps1 = scoop_root / 'apps' / 'scoop' / 'current' / 'bin' / 'scoop.ps1'
+    scoop_ps1.parent.mkdir(parents=True, exist_ok=True)
+    scoop_ps1.write_text('# scoop\n', encoding='utf-8')
+    if with_shim:
+        shim_name = 'scoop.cmd' if os.name == 'nt' else 'scoop'
+        shim_path = scoop_root / 'shims' / shim_name
+        shim_path.parent.mkdir(parents=True, exist_ok=True)
+        shim_path.write_text('@echo off\n', encoding='utf-8')
+        if os.name != 'nt':
+            shim_path.chmod(0o755)
+    return scoop_ps1
+
+
+def test_ensure_scoop_recovers_existing_install_missing_from_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Prepend existing scoop/shims before detection so a stale shell PATH does not rerun get.scoop.sh."""
+    ctx = _make_win_ctx(tmp_path, env={'PATH': ''})
+    scoop_root = ctx.home / 'scoop'
+    _seed_scoop_core(scoop_root, with_shim=True)
+
+    installed_called = False
+    updated_paths: list[Path] = []
+    cmds: list[list[str]] = []
+
+    def fail_install(_ctx: InstallContext) -> None:
+        nonlocal installed_called
+        installed_called = True
+
+    monkeypatch.setattr(platform_windows, '_install_scoop', fail_install)
+    monkeypatch.setattr(platform_windows, '_update_user_path', lambda _ctx, p, **_k: updated_paths.append(p))
+    monkeypatch.setattr(
+        platform_windows,
+        'run_cmd',
+        lambda argv, *_a, **_k: cmds.append(list(argv)) or CmdResult(0, stdout='v0.5.2\n'),
+    )
+    orig_cmd_exists = platform_windows.cmd_exists
+    monkeypatch.setattr(
+        platform_windows,
+        'cmd_exists',
+        lambda name, c=None, **k: True if name == 'git' else orig_cmd_exists(name, c, **k),
+    )
+
+    platform_windows._ensure_scoop_and_git(ctx)
+
+    assert installed_called is False
+    assert str(scoop_root / 'shims') in ctx.env['PATH'].split(';')
+    assert updated_paths == [scoop_root / 'shims']
+    assert ['scoop', '--version'] in cmds
+
+
+def test_ensure_scoop_restores_missing_shim_when_core_intact(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Restore only the scoop shim when scoop.ps1 is intact rather than running get.scoop.sh."""
+    ctx = _make_win_ctx(tmp_path, env={'PATH': ''})
+    scoop_root = ctx.home / 'scoop'
+    scoop_ps1 = _seed_scoop_core(scoop_root, with_shim=False)
+    (scoop_root / 'apps' / 'neovim' / 'current').mkdir(parents=True)
+
+    cmds: list[list[str]] = []
+    monkeypatch.setattr(platform_windows, '_install_scoop', lambda _ctx: pytest.fail('must not run get.scoop.sh'))
+    monkeypatch.setattr(platform_windows, '_update_user_path', lambda *_a, **_k: None)
+    monkeypatch.setattr(platform_windows, 'preferred_powershell', lambda _ctx: 'pwsh')
+    monkeypatch.setattr(
+        platform_windows,
+        'run_cmd',
+        lambda argv, *_a, **_k: cmds.append(list(argv)) or CmdResult(0),
+    )
+    orig_cmd_exists = platform_windows.cmd_exists
+    monkeypatch.setattr(
+        platform_windows,
+        'cmd_exists',
+        lambda name, c=None, **k: True if name == 'git' else orig_cmd_exists(name, c, **k),
+    )
+
+    platform_windows._ensure_scoop_and_git(ctx)
+
+    assert (scoop_root / 'apps' / 'neovim' / 'current').is_dir()
+    assert any(c[0] == 'pwsh' and 'shim' in c and str(scoop_ps1) in c for c in cmds)
+
+
+def test_ensure_scoop_repairs_corrupt_non_empty_dir_preserving_user_apps(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Repair Scoop core in place when scoop_root contains other installed apps and scoop.ps1 is missing."""
+    ctx = _make_win_ctx(tmp_path, env={'PATH': ''})
+    scoop_root = ctx.home / 'scoop'
+    existing_app = scoop_root / 'apps' / 'neovim' / 'current' / 'nvim.exe'
+    existing_app.parent.mkdir(parents=True)
+    existing_app.write_text('bin', encoding='utf-8')
+
+    def fake_download(_url: str, dest: Path, **_kwargs: Any) -> Path:
+        with zipfile.ZipFile(dest, 'w') as zf:
+            zf.writestr('Scoop-master/bin/scoop.ps1', '# restored scoop\n')
+        return dest
+
+    cmds: list[list[str]] = []
+    monkeypatch.setattr(platform_windows, '_install_scoop', lambda _ctx: pytest.fail('must not run get.scoop.sh'))
+    monkeypatch.setattr(platform_windows, 'http_download', fake_download)
+    monkeypatch.setattr(platform_windows, '_update_user_path', lambda *_a, **_k: None)
+    monkeypatch.setattr(platform_windows, 'preferred_powershell', lambda _ctx: 'pwsh')
+    monkeypatch.setattr(
+        platform_windows,
+        'run_cmd',
+        lambda argv, *_a, **_k: cmds.append(list(argv)) or CmdResult(0),
+    )
+    orig_cmd_exists = platform_windows.cmd_exists
+    monkeypatch.setattr(
+        platform_windows,
+        'cmd_exists',
+        lambda name, c=None, **k: True if name == 'git' else orig_cmd_exists(name, c, **k),
+    )
+
+    platform_windows._ensure_scoop_and_git(ctx)
+
+    restored_ps1 = scoop_root / 'apps' / 'scoop' / 'current' / 'bin' / 'scoop.ps1'
+    assert existing_app.is_file()
+    assert restored_ps1.is_file()
+    assert any(c[0] == 'pwsh' and 'shim' in c and str(restored_ps1) in c for c in cmds)
+
+
+def test_ensure_scoop_cleans_partial_dir_without_user_data_before_install(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Clear leftover partial install directories with no user data so get.scoop.sh does not abort."""
+    ctx = _make_win_ctx(tmp_path, env={'PATH': ''})
+    scoop_root = ctx.home / 'scoop'
+    partial_file = scoop_root / 'cache' / 'partial.tmp'
+    partial_file.parent.mkdir(parents=True)
+    partial_file.write_text('partial', encoding='utf-8')
+
+    install_saw_empty = False
+
+    def fake_install(_ctx: InstallContext) -> None:
+        nonlocal install_saw_empty
+        install_saw_empty = not platform_windows._dir_is_non_empty(scoop_root)
+
+    monkeypatch.setattr(platform_windows, '_install_scoop', fake_install)
+    monkeypatch.setattr(platform_windows, 'run_cmd', lambda *_a, **_k: CmdResult(0))
+    orig_cmd_exists = platform_windows.cmd_exists
+    monkeypatch.setattr(
+        platform_windows,
+        'cmd_exists',
+        lambda name, c=None, **k: True if name == 'git' else orig_cmd_exists(name, c, **k),
+    )
+
+    platform_windows._ensure_scoop_and_git(ctx)
+
+    assert install_saw_empty is True
+
+
+def test_ensure_scoop_respects_scoop_env_var(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Honor custom SCOOP environment variable when detecting an existing Scoop install."""
+    custom_root = tmp_path / 'custom-scoop'
+    _seed_scoop_core(custom_root, with_shim=True)
+    ctx = _make_win_ctx(tmp_path, env={'PATH': '', 'SCOOP': str(custom_root)})
+
+    monkeypatch.setattr(platform_windows, '_install_scoop', lambda _ctx: pytest.fail('must not run get.scoop.sh'))
+    monkeypatch.setattr(platform_windows, '_update_user_path', lambda *_a, **_k: None)
+    monkeypatch.setattr(platform_windows, 'run_cmd', lambda *_a, **_k: CmdResult(0, stdout='v0.5.2\n'))
+    orig_cmd_exists = platform_windows.cmd_exists
+    monkeypatch.setattr(
+        platform_windows,
+        'cmd_exists',
+        lambda name, c=None, **k: True if name == 'git' else orig_cmd_exists(name, c, **k),
+    )
+
+    platform_windows._ensure_scoop_and_git(ctx)
+
+    assert str(custom_root / 'shims') in ctx.env['PATH'].split(';')
 

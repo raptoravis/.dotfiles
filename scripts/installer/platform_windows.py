@@ -10,6 +10,7 @@ import shutil
 import stat
 import tempfile
 import urllib.error
+import zipfile
 from pathlib import Path
 
 from .agents import install_all_agent_ecosystem, mirror_ego_browser_skill
@@ -141,6 +142,124 @@ def _update_user_path(ctx: InstallContext, entry: Path, *, prepend: bool = False
 # ---------------------------------------------------------------------------
 
 
+_SCOOP_ARCHIVE_URL = 'https://github.com/ScoopInstaller/Scoop/archive/refs/heads/master.zip'
+
+
+def _scoop_root(ctx: InstallContext) -> Path:
+    for key, val in ctx.env.items():
+        if key.upper() == 'SCOOP' and val:
+            return Path(val)
+    scoop_exe = which('scoop', ctx)
+    if scoop_exe:
+        parent = Path(scoop_exe).parent
+        if parent.name.lower() == 'shims':
+            return parent.parent
+    return ctx.home / 'scoop'
+
+
+def _dir_is_non_empty(path: Path) -> bool:
+    if not path.is_dir():
+        return False
+    try:
+        return next(path.iterdir(), None) is not None
+    except OSError:
+        return True
+
+
+def _has_scoop_user_data(scoop_root: Path) -> bool:
+    known_dirs = {'apps', 'buckets', 'cache', 'persist', 'shims'}
+    try:
+        if any(entry.name.lower() not in known_dirs for entry in scoop_root.iterdir()):
+            return True
+        apps_dir = scoop_root / 'apps'
+        if apps_dir.is_dir() and any(entry.name.lower() != 'scoop' for entry in apps_dir.iterdir()):
+            return True
+    except OSError:
+        return True
+    return _dir_is_non_empty(scoop_root / 'persist') or _dir_is_non_empty(scoop_root / 'buckets')
+
+
+def _extract_scoop_archive(archive: Path, dest: Path) -> None:
+    dest_resolved = dest.resolve()
+    with zipfile.ZipFile(archive) as zf:
+        infos = [info for info in zf.infolist() if info.filename]
+        roots = {info.filename.split('/', 1)[0] for info in infos}
+        strip_prefix = f'{next(iter(roots))}/' if len(roots) == 1 else ''
+        for info in infos:
+            rel_name = info.filename.removeprefix(strip_prefix)
+            if info.is_dir() or not rel_name:
+                continue
+            target = (dest_resolved / rel_name).resolve()
+            try:
+                target.relative_to(dest_resolved)
+            except ValueError as exc:
+                raise OSError(f'Unsafe archive member path: {info.filename}') from exc
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(info) as src, target.open('wb') as out:
+                shutil.copyfileobj(src, out)
+
+
+def _restore_scoop_shim(ctx: InstallContext, scoop_root: Path, scoop_ps1: Path) -> None:
+    run_cmd(
+        [
+            preferred_powershell(ctx),
+            '-NoProfile',
+            '-ExecutionPolicy',
+            'Bypass',
+            '-File',
+            str(scoop_ps1),
+            'shim',
+            'add',
+            'scoop',
+            str(scoop_ps1),
+        ],
+        ctx,
+        capture=False,
+    )
+    scoop_shims = scoop_root / 'shims'
+    prepend_path(ctx, scoop_shims, require_exists=True)
+    if scoop_shims.is_dir():
+        _update_user_path(ctx, scoop_shims, prepend=False)
+
+
+def _repair_scoop_in_place(ctx: InstallContext, scoop_root: Path) -> None:
+    scoop_app_dir = scoop_root / 'apps' / 'scoop'
+    scoop_current = scoop_app_dir / 'current'
+    scoop_ps1 = scoop_current / 'bin' / 'scoop.ps1'
+    archive = Path(tempfile.gettempdir()) / f'scoop-core-{os.getpid()}.zip'
+    staging = Path(tempfile.mkdtemp(prefix='scoop-core-'))
+    try:
+        http_download(_SCOOP_ARCHIVE_URL, archive, timeout=60, env=ctx.env)
+        _extract_scoop_archive(archive, staging)
+        if not (staging / 'bin' / 'scoop.ps1').is_file():
+            ctx.warn('  Scoop archive missing bin/scoop.ps1 — repair aborted')
+            return
+        shutil.rmtree(scoop_app_dir, ignore_errors=True)
+        scoop_current.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(staging, scoop_current, dirs_exist_ok=True)
+    except (OSError, urllib.error.URLError, zipfile.BadZipFile) as exc:
+        ctx.warn(f'  Scoop in-place repair failed: {exc}')
+        return
+    finally:
+        archive.unlink(missing_ok=True)
+        shutil.rmtree(staging, ignore_errors=True)
+    _restore_scoop_shim(ctx, scoop_root, scoop_ps1)
+
+
+def _log_scoop_version(ctx: InstallContext) -> None:
+    ver_res = run_cmd(['scoop', '--version'], ctx)
+    version = ''
+    if ver_res.ok:
+        for raw_line in ver_res.stdout.splitlines():
+            line = raw_line.strip().removeprefix('Current Scoop version:').strip()
+            if not line:
+                continue
+            if not line.endswith(':'):
+                version = line
+            break
+    ctx.log(f'Scoop already installed: {version or "version unavailable"}')
+
+
 def _install_scoop(ctx: InstallContext) -> None:
     ctx.log('Installing Scoop')
     _run_ps(ctx, 'Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser -Force')
@@ -155,30 +274,37 @@ def _install_scoop(ctx: InstallContext) -> None:
         ctx.warn(f'  Scoop install failed: {exc}')
     finally:
         installer.unlink(missing_ok=True)
-    prepend_path(ctx, ctx.home / 'scoop' / 'shims', require_exists=True)
+    prepend_path(ctx, _scoop_root(ctx) / 'shims', require_exists=True)
 
 
 def _ensure_scoop_and_git(ctx: InstallContext) -> None:
-    scoop_ps1 = ctx.home / 'scoop' / 'apps' / 'scoop' / 'current' / 'bin' / 'scoop.ps1'
-    if not cmd_exists('scoop', ctx):
-        _install_scoop(ctx)
-    elif not scoop_ps1.is_file():
+    had_scoop_on_path = cmd_exists('scoop', ctx)
+    scoop_root = _scoop_root(ctx)
+    scoop_shims = scoop_root / 'shims'
+    scoop_ps1 = scoop_root / 'apps' / 'scoop' / 'current' / 'bin' / 'scoop.ps1'
+    if scoop_shims.is_dir():
+        prepend_path(ctx, scoop_shims)
+
+    if cmd_exists('scoop', ctx) and scoop_ps1.is_file():
+        if not had_scoop_on_path:
+            _update_user_path(ctx, scoop_shims, prepend=False)
+        _log_scoop_version(ctx)
+    elif scoop_ps1.is_file():
+        ctx.warn('Scoop shim missing — restoring')
+        _restore_scoop_shim(ctx, scoop_root, scoop_ps1)
+        _log_scoop_version(ctx)
+    elif _dir_is_non_empty(scoop_root):
         ctx.warn('Scoop installation appears corrupt — repairing')
-        for path in (ctx.home / 'scoop' / 'shims', ctx.home / 'scoop' / 'apps' / 'scoop'):
-            shutil.rmtree(path, ignore_errors=True)
-        _install_scoop(ctx)
+        if _has_scoop_user_data(scoop_root):
+            _repair_scoop_in_place(ctx, scoop_root)
+        else:
+            shutil.rmtree(scoop_root, ignore_errors=True)
+            if _dir_is_non_empty(scoop_root):
+                _repair_scoop_in_place(ctx, scoop_root)
+            else:
+                _install_scoop(ctx)
     else:
-        ver_res = run_cmd(['scoop', '--version'], ctx)
-        version = ''
-        if ver_res.ok:
-            for raw_line in ver_res.stdout.splitlines():
-                line = raw_line.strip().removeprefix('Current Scoop version:').strip()
-                if not line:
-                    continue
-                if not line.endswith(':'):
-                    version = line
-                break
-        ctx.log(f'Scoop already installed: {version or "version unavailable"}')
+        _install_scoop(ctx)
 
     if not cmd_exists('git', ctx):
         ctx.log('Installing git via Scoop')
@@ -332,7 +458,7 @@ def _ensure_node_windows(ctx: InstallContext) -> None:
         ctx.log(f'Node.js already installed: {ver}')
 
     if not cmd_exists('npm', ctx):
-        prepend_path(ctx, ctx.home / 'scoop' / 'shims', require_exists=True)
+        prepend_path(ctx, _scoop_root(ctx) / 'shims', require_exists=True)
 
 
 # ---------------------------------------------------------------------------
@@ -757,7 +883,7 @@ def _setup_windows_compiler_and_vscode(ctx: InstallContext) -> None:
     else:
         ctx.log('Installing gcc (MinGW) via Scoop — VS Build Tools not detected')
         run_cmd(['scoop', 'install', 'gcc'], ctx)
-        gcc_exe = ctx.home / 'scoop' / 'apps' / 'gcc' / 'current' / 'bin' / 'gcc.exe'
+        gcc_exe = _scoop_root(ctx) / 'apps' / 'gcc' / 'current' / 'bin' / 'gcc.exe'
         if gcc_exe.is_file():
             run_cmd(['scoop', 'shim', 'add', 'gcc', str(gcc_exe)], ctx)
 
@@ -769,7 +895,7 @@ def run_windows_install(ctx: InstallContext) -> int:
     _install_scoop_group(ctx, 'tools', _SCOOP_TOOLS, installed_scoop)
     _install_scoop_group(ctx, 'languages', _SCOOP_LANGUAGES, installed_scoop)
     _install_scoop_group(ctx, 'dependencies', _SCOOP_DEPS, installed_scoop)
-    prepend_path(ctx, ctx.home / 'scoop' / 'shims', require_exists=True)
+    prepend_path(ctx, _scoop_root(ctx) / 'shims', require_exists=True)
 
     _setup_windows_compiler_and_vscode(ctx)
     _ensure_node_windows(ctx)
@@ -803,7 +929,7 @@ def run_windows_install(ctx: InstallContext) -> int:
     deploy_dotter(ctx, fatal=False)
     _deploy_wslconfig_real_copy(ctx)
 
-    wt_settings = ctx.home / 'scoop' / 'apps' / 'windows-terminal' / 'current' / 'settings'
+    wt_settings = _scoop_root(ctx) / 'apps' / 'windows-terminal' / 'current' / 'settings'
     if wt_settings.parent.is_dir():
         wt_settings.mkdir(parents=True, exist_ok=True)
 
