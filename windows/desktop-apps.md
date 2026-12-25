@@ -16,28 +16,26 @@ python install.py --scan-desktop-apps
 # 预览（Windows / macOS / Linux）：不会下载或安装
 python3 install.py --desktop-apps-only --dry-run
 
-# 换机恢复（Windows / macOS / Linux）：先跑平台 bootstrap，再安装清单中缺失的软件
-python3 install.py --init
+# 换机恢复（Windows / macOS / Linux）：默认即开启 --init，先跑平台 bootstrap，再安装清单中缺失的软件
+python3 install.py
 
-# 只安装桌面软件，不运行其他初始化步骤；同样必须显式传 --init
-python3 install.py --init --desktop-apps-only
+# 只安装桌面软件，不运行其他初始化步骤（--init 仍兼容保留，不再强制要求）
+python3 install.py --desktop-apps-only
 
 # 只恢复指定项目；--app 可以重复
-python3 install.py --init --desktop-apps-only --app orca --app multica
+python3 install.py --desktop-apps-only --app orca --app multica
 
 # 预先下载当前平台已核实的兜底安装包，不运行安装程序
 python3 install.py --desktop-apps-only --download-only
 ```
 
-普通 `install.py` 在 Windows x64、macOS（Intel 和 Apple Silicon）及原生 Debian 系 Linux（x64、ARM64）上默认安装 RustDesk。原生 Linux 还会安装微信输入法。WSL 跳过这两项。
 单独安装 RustDesk 时，Windows 运行 `python install.py --rustdesk-only`，macOS 和 Linux 运行 `python3 install.py --rustdesk-only`。
 
-Windows / macOS / Linux 下 `install.py --init` 均先运行各自平台的基础配置，成功后再安装清单中缺失且支持当前平台与架构的软件。
-使用 `--desktop-apps-only` 执行安装时必须传入 `--init`。
-`--dry-run` 和 `--download-only` 不执行安装，可以不带 `--init` 使用。
-Microsoft Coreutils 与 Microsoft PowerToys 已从普通 winget 列表移至本清单；原来的 cargo coreutils 备用安装也已移除，
-确保日常运行不会通过其他入口安装它们。
-`cargo make windows-core-utils` 也改为调用带 `--init` 的同一份 Coreutils 配方。
+Windows / macOS / Linux 下直接运行 `install.py`（等价于 `install.py --init`）均先运行各自平台的基础配置，成功后再安装清单中缺失且支持当前平台与架构的软件；WSL 会自动跳过 RustDesk、微信输入法、Flameshot、UU Remote 与 Flatpak 项目。
+使用 `--desktop-apps-only` 也可以直接执行安装（无需再显式传 `--init`，传了仍兼容）。
+`--dry-run` 和 `--download-only` 不执行安装。
+Microsoft Coreutils 与 Microsoft PowerToys 已从普通 winget 列表移至本清单；原来的 cargo coreutils 备用安装也已移除。
+`cargo make windows-core-utils` 也调用同一份 Coreutils 配方。
 `--dry-run`、`--download-only` 和 `--app` 只用于 `--desktop-apps-only`。
 扫描不会修改安装配方；在新机器扫描也不会删除原有配方。
 

@@ -24,7 +24,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         '--init',
         action='store_true',
-        help='Initial machine setup: also restore catalogued desktop apps after bootstrap (Windows / macOS / Linux).',
+        help='Restore catalogued desktop apps after bootstrap (enabled by default; kept for compatibility).',
     )
     parser.add_argument(
         '--uninstallagents',
@@ -49,7 +49,7 @@ def _build_parser() -> argparse.ArgumentParser:
     mode.add_argument(
         '--desktop-apps-only',
         action='store_true',
-        help='Desktop apps only (Windows / macOS / Linux); installation requires --init.',
+        help='Restore catalogued desktop apps only without running platform bootstrap (Windows / macOS / Linux).',
     )
     parser.add_argument(
         '--dry-run', action='store_true', help='Preview --desktop-apps-only without downloading/installing.'
@@ -96,8 +96,6 @@ def _validate_desktop_args(args: argparse.Namespace, parser: argparse.ArgumentPa
     """Reject ambiguous desktop modes and accidental global dry-run flags."""
     if (args.dry_run or args.download_only or args.app) and not args.desktop_apps_only:
         parser.error('--dry-run, --download-only and --app require --desktop-apps-only')
-    if args.desktop_apps_only and not (args.init or args.dry_run or args.download_only):
-        parser.error('Installing desktop apps requires --init; use --dry-run to preview without installing')
     if args.rustdesk_only and (args.init or args.uninstall_agents or args.ai_clis_only):
         parser.error('--rustdesk-only cannot be combined with --init or agent modes')
     if args.cua_only and (args.init or args.uninstall_agents or args.ai_clis_only):
@@ -108,7 +106,12 @@ def _validate_desktop_args(args: argparse.Namespace, parser: argparse.ArgumentPa
         parser.error('Desktop app modes cannot be combined with agent modes')
     if args.scan_desktop_apps and (os.name != 'nt' or not is_windows):
         parser.error('Desktop app inventory scan (--scan-desktop-apps) requires native Windows')
-    if (args.desktop_apps_only or args.init) and is_windows and os.name != 'nt':
+    runs_desktop_restore = (
+        args.desktop_apps_only
+        or args.init
+        or not (args.uninstall_agents or args.ai_clis_only or args.cua_only or args.scan_desktop_apps)
+    )
+    if runs_desktop_restore and is_windows and os.name != 'nt':
         parser.error('Windows desktop app restore requires native Windows')
 
 
@@ -170,7 +173,7 @@ def main(argv: list[str] | None = None, *, repo_root: Path | None = None) -> int
 
 
 def _run_platform_mode(ctx: InstallContext, args: argparse.Namespace) -> int:
-    """Bootstrap the host, then restore platform defaults or the full catalog with --init."""
+    """Bootstrap the host and restore catalogued desktop apps (same as --init)."""
     if args.rustdesk_only:
         return restore_apps(ctx, dry_run=False, download_only=False, app_ids=['rustdesk'])
 
@@ -181,19 +184,11 @@ def _run_platform_mode(ctx: InstallContext, args: argparse.Namespace) -> int:
     else:
         result = run_linux_install(ctx)
     if result != 0:
-        if args.init and ctx.platform.is_linux and ctx.sudo_unavailable:
+        if ctx.platform.is_linux and ctx.sudo_unavailable:
             ctx.warn('System setup incomplete. Continuing with user-level desktop apps.')
             restore_apps(ctx, dry_run=False, download_only=False, app_ids=[])
         return result
-    if args.init:
-        return restore_apps(ctx, dry_run=False, download_only=False, app_ids=[])
-    if (ctx.platform.is_windows and ctx.platform.arch == 'x64') or (
-        ctx.platform.is_mac and ctx.platform.arch in {'x64', 'arm64'}
-    ):
-        return restore_apps(ctx, dry_run=False, download_only=False, app_ids=['rustdesk'])
-    if ctx.platform.is_linux and not ctx.platform.is_wsl and ctx.platform.arch in {'x64', 'arm64'}:
-        return restore_apps(ctx, dry_run=False, download_only=False, app_ids=['wetype', 'rustdesk'])
-    return 0
+    return restore_apps(ctx, dry_run=False, download_only=False, app_ids=[])
 
 
 def _run_desktop_mode(ctx: InstallContext, args: argparse.Namespace) -> int:

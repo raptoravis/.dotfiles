@@ -34,11 +34,10 @@ description: 安装或补齐本仓库的 dotfiles 开发环境；先检查 Windo
 
 | 已对齐的目标 | 入口 |
 | --- | --- |
-| 平台开发环境 bootstrap | `python install.py` / `python3 install.py` |
-| bootstrap 并恢复目录中的桌面应用 | `python install.py --init` / `python3 install.py --init` |
+| 平台开发环境 bootstrap 并恢复目录中的桌面应用（默认即激活 `--init`） | `python install.py` / `python3 install.py`（`--init` 保留兼容） |
 | 仅安装/更新 AI CLI | `python install.py --ai-clis-only` / `python3 install.py --ai-clis-only` |
 | 预览桌面应用 | `python install.py --desktop-apps-only --dry-run` / `python3 install.py --desktop-apps-only --dry-run` |
-| 仅恢复选定桌面应用 | `python install.py --init --desktop-apps-only --app <id>` / 对应 `python3` 命令；ID 从当前应用目录确认，可重复 `--app` |
+| 仅恢复目录或选定桌面应用 | `python install.py --desktop-apps-only [--app <id>]` / 对应 `python3` 命令；ID 从当前应用目录确认，可重复 `--app` |
 | 检查已有 Dotter 映射 | `cargo make dotfiles-check`，或已安装 Dotter 时 `dotter -v --dry-run` |
 | 仅部署已核对的映射 | `cargo make deploy`，或 `dotter -v` |
 

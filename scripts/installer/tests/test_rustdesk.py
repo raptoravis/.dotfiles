@@ -1,5 +1,6 @@
 """RustDesk installation and service setup on native Linux."""
 
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -80,7 +81,56 @@ def test_udp_setting(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     config.write_text('[options]\ndisable-udp = "N"\n[other]\ndisable-udp = "Y"\n', encoding='utf-8')
     rustdesk.disable_udp()
     rustdesk.disable_udp()
-    run.assert_called_once_with(['/usr/bin/sudo', str(binary), '--option', 'disable-udp', 'Y'], check=True, timeout=120)
+    run.assert_called_once_with(
+        ['/usr/bin/sudo', '-H', str(binary), '--option', 'disable-udp', 'Y'], check=True, timeout=120, env=None
+    )
+
+
+def test_root_subprocess_env_overrides_home(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Direct root execution must still target root's HOME instead of the invoking user's HOME."""
+    monkeypatch.setattr(rustdesk, 'sys', SimpleNamespace(platform='darwin', stderr=sys.stderr))
+    monkeypatch.setattr(rustdesk.os, 'geteuid', lambda: 0, raising=False)
+    monkeypatch.setenv('HOME', '/Users/jonli')
+    monkeypatch.setenv('XDG_CONFIG_HOME', '/Users/jonli/.config')
+    monkeypatch.setitem(sys.modules, 'pwd', SimpleNamespace(getpwuid=lambda uid: SimpleNamespace(pw_dir='/var/root')))
+    env = rustdesk._subprocess_env()
+    assert env is not None
+    assert env['HOME'] == '/var/root'
+    assert 'XDG_CONFIG_HOME' not in env
+
+
+def test_macos_noninteractive_sudo_uses_root_home(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pass -H to sudo in non-interactive mode so macOS sudo does not keep user HOME."""
+    binary = Path('/Applications/RustDesk.app/Contents/MacOS/RustDesk')
+    monkeypatch.setattr(
+        rustdesk,
+        'sys',
+        SimpleNamespace(platform='darwin', stdin=SimpleNamespace(isatty=lambda: False), stderr=sys.stderr),
+    )
+    monkeypatch.setattr(rustdesk.os, 'geteuid', lambda: 501, raising=False)
+    monkeypatch.delenv('DISPLAY', raising=False)
+    monkeypatch.delenv('WAYLAND_DISPLAY', raising=False)
+    assert rustdesk._command(binary) == ['/usr/bin/sudo', '-n', '-H', str(binary), '--option', 'disable-udp', 'Y']
+
+
+def test_permission_denied_prints_chown_hint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Suggest restoring ownership when RustDesk2.toml is unreadable on Unix."""
+    binary = tmp_path / 'RustDesk'
+    config_dir = tmp_path / 'com.carriez.RustDesk'
+    config = config_dir / 'RustDesk2.toml'
+    binary.touch()
+    monkeypatch.setattr(rustdesk, '_paths', lambda: (binary, config))
+    monkeypatch.setattr(rustdesk, 'sys', SimpleNamespace(platform='darwin', stderr=sys.stderr))
+    monkeypatch.setattr(
+        rustdesk, '_disabled', Mock(side_effect=PermissionError(13, 'Permission denied', str(config)))
+    )
+    rustdesk.disable_udp()
+    err = capsys.readouterr().err
+    assert 'Permission denied' in err
+    assert 'sudo chown -R "$(id -un):$(id -gn)"' in err
+    assert str(config_dir) in err
 
 
 def test_udp_unconfirmed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:

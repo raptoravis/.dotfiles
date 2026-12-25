@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -54,11 +55,38 @@ def _command(binary: Path) -> list[str]:
         ]
     if os.geteuid() == 0:
         return args
+    # Use sudo -H so RustDesk's root-side config write targets root's home instead of
+    # replacing the user's RustDesk2.toml with a root-owned 0600 file (macOS sudo keeps HOME).
     if sys.stdin.isatty():
-        return ['/usr/bin/sudo', *args]
+        return ['/usr/bin/sudo', '-H', *args]
     if (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')) and Path('/usr/bin/pkexec').is_file():
         return ['/usr/bin/pkexec', '--disable-internal-agent', *args]
-    return ['/usr/bin/sudo', '-n', *args]
+    return ['/usr/bin/sudo', '-n', '-H', *args]
+
+
+def _subprocess_env() -> dict[str, str] | None:
+    if sys.platform == 'win32' or os.geteuid() != 0:
+        return None
+    import pwd
+
+    env = dict(os.environ)
+    env['HOME'] = pwd.getpwuid(0).pw_dir
+    env.pop('XDG_CONFIG_HOME', None)
+    return env
+
+
+def _report_error(exc: Exception, config: Path) -> None:
+    print(f'RustDesk: {exc}', file=sys.stderr)
+    if (
+        isinstance(exc, PermissionError)
+        and sys.platform != 'win32'
+        and exc.filename in {str(config), str(config.parent)}
+    ):
+        print(
+            'RustDesk: config may be owned by root from an earlier sudo run. Fix with:\n'
+            f'  sudo chown -R "$(id -un):$(id -gn)" {shlex.quote(str(config.parent))}',
+            file=sys.stderr,
+        )
 
 
 def disable_udp() -> None:
@@ -68,7 +96,9 @@ def disable_udp() -> None:
         if not binary.is_file() or _disabled(config):
             return
         print('RustDesk: disabling UDP (administrator approval may be required).', flush=True)
-        subprocess.run(_command(binary), check=True, timeout=120)  # noqa: S603 - fixed installed client and option
+        subprocess.run(  # noqa: S603 - fixed installed client and option
+            _command(binary), check=True, timeout=120, env=_subprocess_env()
+        )
         # RustDesk can exit successfully even if it rejected the option. Allow time for IPC sync.
         for _ in range(20):
             if _disabled(config):
@@ -76,7 +106,7 @@ def disable_udp() -> None:
                 return
             time.sleep(0.25)
     except (OSError, subprocess.SubprocessError) as exc:
-        print(f'RustDesk: {exc}', file=sys.stderr)
+        _report_error(exc, config)
     print('Warning: disable-udp=Y not confirmed. Start RustDesk and retry cargo make deploy.', file=sys.stderr)
 
 

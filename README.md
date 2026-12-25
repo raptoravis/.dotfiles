@@ -62,27 +62,27 @@ Override the dotfiles location with `--dotfiles-dir ...` (or `DOTFILES_DIR=...`)
 
 ### Desktop apps
 
-Run `python3 install.py --init` on Linux or macOS to bootstrap the machine and install compatible apps from the [shared Windows, macOS and Linux catalog](common/desktop-apps.json). The installer skips unavailable targets and apps it detects locally.
+Running `python3 install.py` (or `python install.py` on Windows) enables desktop app restoration by default (`--init` is kept for compatibility) and installs compatible apps from the [shared Windows, macOS and Linux catalog](common/desktop-apps.json) after bootstrap. The installer skips unavailable targets and apps it detects locally.
 
 ```bash
 python3 install.py --desktop-apps-only --dry-run
-python3 install.py --init --desktop-apps-only --app qq --app wechat
-python3 install.py --init --desktop-apps-only --app flameshot
+python3 install.py --desktop-apps-only --app qq --app wechat
+python3 install.py --desktop-apps-only --app flameshot
 ```
 
 Linux uses APT, verified downloads and per-user Flathub packages. macOS uses Homebrew, verified downloads and the Mac App Store. Dida requires an Apple account with access to its store listing.
 
 Flameshot uses APT on native Linux and a SHA-256-verified [official DMG](https://github.com/flameshot-org/flameshot/releases/tag/v15.0.0) on Intel and Apple Silicon Macs. Windows and WSL skip it.
 
-When `sudo` is missing or denies access, the Linux desktop installer extracts supported Debian packages with `dpkg-deb` into `~/.local/opt/<app-id>` and adds launchers under `~/.local/bin`. It uses the current APT index for Redis, 7-Zip and Flameshot. User installations do not register system packages, run maintainer scripts or start services. UU Remote, missing Flatpak or Fcitx system dependencies, and other system setup steps still require administrator access. If the base package step cannot obtain privileges, `--init` continues with desktop apps and returns a nonzero status to signal incomplete system setup.
+When `sudo` is missing or denies access, the Linux desktop installer extracts supported Debian packages with `dpkg-deb` into `~/.local/opt/<app-id>` and adds launchers under `~/.local/bin`. It uses the current APT index for Redis, 7-Zip and Flameshot. User installations do not register system packages, run maintainer scripts or start services. UU Remote, missing Flatpak or Fcitx system dependencies, and other system setup steps still require administrator access. If the base package step cannot obtain privileges, the installer still continues with user-level desktop apps and returns a nonzero status to signal incomplete system setup.
 
-The regular bootstrap installs [RustDesk](https://rustdesk.com/) on Windows x64, macOS (Intel and Apple Silicon) and native Debian-based Linux (x64 and ARM64). Windows uses the MSI installer and may prompt for administrator approval. macOS installs `RustDesk.app` in `/Applications` from the SHA-256-verified DMG for the host architecture. Linux installs enable and start `rustdesk.service`. WSL skips RustDesk.
+The catalog includes [RustDesk](https://rustdesk.com/) on Windows x64, macOS (Intel and Apple Silicon) and native Debian-based Linux (x64 and ARM64). Windows uses the MSI installer and may prompt for administrator approval. macOS installs `RustDesk.app` in `/Applications` from the SHA-256-verified DMG for the host architecture. Linux installs enable and start `rustdesk.service`. WSL skips RustDesk.
 
 Dotter deployment and RustDesk installation also request `disable-udp=Y` through the installed RustDesk client. Approve the system prompt if needed. The step skips clients already configured and warns if it cannot verify the setting. See [RustDesk networking](common/clash-verge/README.md).
 
 To install RustDesk separately, run `python install.py --rustdesk-only` on Windows or `python3 install.py --rustdesk-only` on macOS or Linux. On Arch x86_64 use the standalone command because the full Linux bootstrap requires APT.
 
-On native x86_64 and ARM64 Linux, the regular bootstrap also installs the unofficial [WeType integration](https://github.com/yu1745/wetype-ime-linux) and starts Fcitx 5 in keyboard mode at login. Use the input method shortcut to switch to 微信拼音. Sign out and back in for desktop applications to inherit the input settings. To apply only these changes, run `python3 install.py --init --desktop-apps-only --app wetype`.
+On native x86_64 and ARM64 Linux, the catalog also installs the unofficial [WeType integration](https://github.com/yu1745/wetype-ime-linux) and starts Fcitx 5 in keyboard mode at login. Use the input method shortcut to switch to 微信拼音. Sign out and back in for desktop applications to inherit the input settings. To apply only these changes, run `python3 install.py --desktop-apps-only --app wetype`.
 
 ### Cua Driver
 
