@@ -15,7 +15,6 @@ from .shell import (
     http_download,
     http_get_text,
     is_proxy_reachable,
-    is_socks5_proxy,
     preferred_powershell,
     prepend_path,
     run_cmd,
@@ -301,35 +300,20 @@ def _gh_has_repo_https_auth(ctx: InstallContext) -> bool:
     """Return True when GitHub CLI is authenticated with full repo scope for HTTPS credentials."""
     if not cmd_exists('gh', ctx):
         return False
-    extra_env: dict[str, str] | None = None
-    if ctx.proxy_url:
-        effective = _git_proxy_url(ctx.proxy_url)
-        if effective != ctx.proxy_url:
-            extra_env = {'HTTP_PROXY': effective, 'HTTPS_PROXY': effective}
-    res = run_cmd(['gh', 'auth', 'status'], ctx, env=extra_env)
+    res = run_cmd(['gh', 'auth', 'status'], ctx)
     return res.ok and "'repo'" in f'{res.stdout}\n{res.stderr}'
-
-
-def _git_proxy_url(proxy_url: str) -> str:
-    """Prefer socks5h:// for mixed-port proxies (e.g. Clash 7890) since Git HTTPS is faster over SOCKS5h."""
-    parsed = urlparse(proxy_url if '://' in proxy_url else f'http://{proxy_url}')
-    if parsed.scheme in {'http', 'https'} and parsed.hostname and parsed.port and is_socks5_proxy(proxy_url):
-        return f'socks5h://{parsed.hostname}:{parsed.port}'
-    return proxy_url
 
 
 def _sync_git_proxy(ctx: InstallContext, *, probe_proxy: bool, force_proxy: bool) -> None:
     if force_proxy and ctx.proxy_url:
-        effective = _git_proxy_url(ctx.proxy_url)
-        _set_git_if_changed(ctx, 'http.proxy', effective)
-        _set_git_if_changed(ctx, 'https.proxy', effective)
+        _set_git_if_changed(ctx, 'http.proxy', ctx.proxy_url)
+        _set_git_if_changed(ctx, 'https.proxy', ctx.proxy_url)
         return
     if not probe_proxy:
         return
     if ctx.proxy_url and is_proxy_reachable(ctx.proxy_url):
-        effective = _git_proxy_url(ctx.proxy_url)
-        _set_git_if_changed(ctx, 'http.proxy', effective)
-        _set_git_if_changed(ctx, 'https.proxy', effective)
+        _set_git_if_changed(ctx, 'http.proxy', ctx.proxy_url)
+        _set_git_if_changed(ctx, 'https.proxy', ctx.proxy_url)
         return
     for key in ('http.proxy', 'https.proxy'):
         cur = run_cmd(['git', 'config', '--global', '--get', key], ctx)
@@ -353,6 +337,8 @@ def configure_git_global(
                 _set_git_if_changed(ctx, git_key, val)
 
     _set_git_if_changed(ctx, 'http.version', 'HTTP/2')
+    if ctx.platform.is_windows:
+        _set_git_if_changed(ctx, 'http.sslBackend', 'openssl')
     _set_git_if_changed(ctx, 'protocol.version', '2')
     _set_git_if_changed(ctx, 'fetch.parallel', '0')
     _unset_git_if_value(ctx, 'http.postBuffer', '524288000')

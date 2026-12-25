@@ -740,10 +740,12 @@ def test_omp_signed_manifest_parser_rejects_bad_entries() -> None:
 
 
 def test_configure_git_global_and_ssh_proxy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Verify git global defaults enable HTTP/2 + protocol v2, unset legacy slow values, and upgrade SOCKS5h proxy."""
+    """Verify git global defaults enable HTTP/2 + protocol v2, unset legacy slow values, and keep HTTP proxy."""
     ctx = _make_ctx(tmp_path, os_name='linux', is_wsl=True)
     git_cfg: dict[str, str] = {
         'http.version': 'HTTP/1.1',
+        'http.proxy': 'socks5h://127.0.0.1:7890',
+        'https.proxy': 'socks5h://127.0.0.1:7890',
         'http.postBuffer': '524288000',
         'core.compression': '0',
     }
@@ -775,14 +777,14 @@ def test_configure_git_global_and_ssh_proxy(tmp_path: Path, monkeypatch: pytest.
     monkeypatch.setattr(common_steps, 'cmd_exists', lambda name, *_a, **_k: name in {'git', 'gh'})
     monkeypatch.setattr(common_steps, 'run_cmd', fake_run)
     monkeypatch.setattr(common_steps, 'is_proxy_reachable', lambda _u: True)
-    monkeypatch.setattr(common_steps, 'is_socks5_proxy', lambda _u: True)
 
     common_steps.configure_git_global(ctx, probe_proxy=True)
     assert git_cfg['http.version'] == 'HTTP/2'
+    assert 'http.sslBackend' not in git_cfg
     assert git_cfg['protocol.version'] == '2'
     assert git_cfg['fetch.parallel'] == '0'
-    assert git_cfg['http.proxy'] == 'socks5h://127.0.0.1:7890'
-    assert git_cfg['https.proxy'] == 'socks5h://127.0.0.1:7890'
+    assert git_cfg['http.proxy'] == 'http://127.0.0.1:7890'
+    assert git_cfg['https.proxy'] == 'http://127.0.0.1:7890'
     assert 'core.compression' not in git_cfg
     assert 'http.postBuffer' not in git_cfg
     assert git_multi['url.https://github.com/.insteadOf'] == ['git@github.com:', 'ssh://git@github.com/']
@@ -808,6 +810,39 @@ def test_configure_git_global_and_ssh_proxy(tmp_path: Path, monkeypatch: pytest.
     # Second run is byte-for-byte idempotent.
     common_steps.configure_ssh_github_443(ctx)
     assert (ctx.home / '.ssh' / 'config').read_text(encoding='utf-8') == ssh_cfg
+
+
+def test_configure_git_global_windows_sets_openssl_and_http_proxy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows Git overrides schannel with openssl and normalizes proxy URLs to HTTP."""
+    ctx = _make_ctx(tmp_path, os_name='windows')
+    git_cfg: dict[str, str] = {
+        'http.proxy': 'socks5h://127.0.0.1:7890',
+        'https.proxy': 'socks5h://127.0.0.1:7890',
+    }
+
+    def fake_run(argv: list[str], *_a: object, **_k: object) -> CmdResult:
+        if argv[:4] == ['git', 'config', '--global', '--get']:
+            val = git_cfg.get(argv[4])
+            return CmdResult(0, f'{val}\n') if val is not None else CmdResult(1)
+        if argv[:4] == ['git', 'config', '--global', '--unset']:
+            git_cfg.pop(argv[4], None)
+            return CmdResult(0)
+        if argv[:3] == ['git', 'config', '--global'] and len(argv) == 5:
+            git_cfg[argv[3]] = argv[4]
+            return CmdResult(0)
+        return CmdResult(1)
+
+    monkeypatch.setattr(common_steps, 'cmd_exists', lambda name, *_a, **_k: name == 'git')
+    monkeypatch.setattr(common_steps, 'run_cmd', fake_run)
+
+    common_steps.configure_git_global(ctx, probe_proxy=False, force_proxy=True, longpaths=True)
+    assert git_cfg['http.sslBackend'] == 'openssl'
+    assert git_cfg['http.proxy'] == 'http://127.0.0.1:7890'
+    assert git_cfg['https.proxy'] == 'http://127.0.0.1:7890'
+    assert git_cfg['http.version'] == 'HTTP/2'
+    assert git_cfg['core.longpaths'] == 'true'
 
 
 @pytest.mark.parametrize('os_name', ['windows', 'linux'])
