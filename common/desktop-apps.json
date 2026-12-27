@@ -1303,10 +1303,17 @@
         "x64",
         "arm64"
       ],
-      "installer_args": [],
-      "notes": "Installed via winget (NetEase.UURemote) on Windows and Homebrew cask (uuremote) on macOS.",
+      "installer_args": ["/S"],
+      "notes": "Prefer WinGet. The NetEase CDN requires a temporary URL from the official download endpoint. Refresh the SHA-256 pin when the Windows release changes.",
       "package_managers": {
         "winget": "NetEase.UURemote"
+      },
+      "release": {
+        "version": "4.52.1.7989",
+        "asset": "UURemote_Setup_4.52.1.7989_1221133216_gwqd.exe",
+        "url": "https://api.nrd.nie.163.com/api/v1/release/dl/1?channel=gwqd",
+        "sha256": "28d5fd650e67d5ad88c68553a799ccb947b563183bdd3370364183601242bf00",
+        "sha256_source": "Computed from the official Windows installer with a valid NetEase (Hangzhou) Network Co., Ltd Authenticode signature."
       },
       "mac": {
         "app_names": [

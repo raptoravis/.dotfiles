@@ -40,7 +40,8 @@ _ASSET_PATTERNS: dict[str, re.Pattern[str]] = {
     'mac': re.compile(r'^[\w.+-]+\.(?:dmg|zip|tar\.bz2|tar\.gz)$'),
     'linux': re.compile(r'^[\w.+-]+$'),
 }
-_UU_DOWNLOAD = 'https://api.nrd.nie.163.com/api/v1/release/dl/8?channel=gwqd'
+_UU_WINDOWS_DOWNLOAD = 'https://api.nrd.nie.163.com/api/v1/release/dl/1?channel=gwqd'
+_UU_LINUX_DOWNLOAD = 'https://api.nrd.nie.163.com/api/v1/release/dl/8?channel=gwqd'
 _VENDOR_ASSETS = {
     'mac': re.compile(
         r'https://(?:ima-app\.image\.myqcloud\.com/app/ima\.copilot_universal_[\d._]+\.dmg'
@@ -178,7 +179,12 @@ def validate_platform_release(release: dict, os_name: str = 'windows') -> None:
     """Require a pinned release asset with a SHA-256 digest for ``os_name``."""
     if not _SHA256_RE.fullmatch(release['sha256']):
         raise ValueError('Missing or invalid SHA-256')
-    if os_name == 'linux' and release['url'] == _UU_DOWNLOAD:
+    if os_name == 'windows' and release['url'] == _UU_WINDOWS_DOWNLOAD:
+        match = re.fullmatch(r'UURemote_Setup_(\d+(?:\.\d+){3})_\d+_gwqd\.exe', release['asset'])
+        if not match or match[1] != release['version']:
+            raise ValueError('Invalid UU Remote Windows installer name or version')
+        return
+    if os_name == 'linux' and release['url'] == _UU_LINUX_DOWNLOAD:
         if not re.fullmatch(r'nrd-uuyc_[\d.-]+_amd64\.deb', release['asset']):
             raise ValueError('Invalid UU Remote installer name')
         return
@@ -193,7 +199,7 @@ def validate_platform_release(release: dict, os_name: str = 'windows') -> None:
 
 
 def validate_release(release: dict) -> None:
-    """Require a pinned Windows GitHub installer asset (EXE/MSI) with a SHA-256 digest."""
+    """Require a pinned Windows installer asset (EXE/MSI) with a SHA-256 digest."""
     validate_platform_release(release, 'windows')
 
 

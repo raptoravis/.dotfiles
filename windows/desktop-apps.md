@@ -84,7 +84,7 @@ Microsoft Coreutils 与 Microsoft PowerToys 已从普通 winget 列表移至本�
 | `phoxosee` | winget `FULI.PhoXoSee` | — | — | [phoxo.com/see](https://www.phoxo.com/see/) |
 | `feishu` | winget `ByteDance.Feishu` | Brew cask `feishu` | — | [feishu.cn](https://www.feishu.cn/) |
 | `baidunetdisk` | winget `Baidu.BaiduNetdisk` | Brew cask `baidunetdisk` | — | [pan.baidu.com](https://pan.baidu.com/) |
-| `uu-remote` | winget `NetEase.UURemote` | Brew cask `uuremote` | — | [gv.163.com](https://gv.163.com/) |
+| `uu-remote` | WinGet `NetEase.UURemote`，失败时通过网易官方入口下载并校验 SHA-256 | Brew cask `uuremote` | 官方 deb（x64） | [gv.163.com](https://gv.163.com/) |
 | `chatgpt` | winget `OpenAI.ChatGPT` | Brew cask `chatgpt` | — | [openai.com/chatgpt](https://openai.com/chatgpt/download/) |
 | `claude-desktop` | winget `Anthropic.Claude` | Brew cask `claude` | — | [claude.ai/download](https://claude.ai/download) |
 | `antigravity` | winget `Google.Antigravity` | Brew cask `antigravity` | — | [antigravity.google](https://antigravity.google/) |

@@ -447,6 +447,32 @@ def test_falls_back_from_scoop_to_winget(desktop_context: InstallContext, monkey
     ]
 
 
+def test_uu_remote_windows_fallback(desktop_context: InstallContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """WinGet's temporary CDN URL may return 403. Require the official endpoint and a verified payload."""
+    catalog = desktop_apps.load_catalog(Path(__file__).resolve().parents[3])
+    app = next(entry for entry in catalog if entry['id'] == 'uu-remote')
+    release = app['release']
+    desktop_apps.validate_release(release)
+    for change in ({'url': release['url'].replace('/1?', '/8?')}, {'version': '0'}, {'asset': '../setup.exe'}):
+        with pytest.raises(ValueError, match=r'supported vendor download URL|Invalid UU Remote'):
+            desktop_apps.validate_release({**release, **change})
+
+    _write_catalog(desktop_context, [app])
+    monkeypatch.setattr(desktop_apps, 'cmd_exists', lambda cmd, ctx=None: cmd == 'winget')
+    monkeypatch.setattr(desktop_apps, 'run_cmd', lambda *a, **k: CmdResult(0x80190193))
+    monkeypatch.setattr(desktop_apps, '_execute_installer', lambda *a, **k: pytest.fail('Unverified installer'))
+    downloads = []
+
+    def download(url: str, dest: Path, **kwargs: object) -> None:
+        downloads.append(url)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(b'unexpected new version')
+
+    monkeypatch.setattr(desktop_apps, 'http_download', download)
+    assert desktop_apps.restore_apps(desktop_context, dry_run=False, download_only=False, app_ids=[]) == 1
+    assert downloads == ['https://api.nrd.nie.163.com/api/v1/release/dl/1?channel=gwqd']
+
+
 def test_falls_back_from_winget_to_pinned_release(
     desktop_context: InstallContext, monkeypatch: pytest.MonkeyPatch
 ) -> None:
