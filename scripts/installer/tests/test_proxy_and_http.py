@@ -15,6 +15,36 @@ from typing import Any
 import pytest
 
 from scripts.installer import cli, shell
+from scripts.installer.context import InstallContext, PlatformInfo
+
+
+def test_scoop_rechecks_default_proxy_without_changing_parent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Clash can stop and restart between two Scoop downloads."""
+    ctx = InstallContext(tmp_path, PlatformInfo('windows', 'x64'), env={'NO_PROXY': 'localhost'})
+    ctx.env.update(HTTPS_PROXY=ctx.proxy_url, ALL_PROXY=ctx.proxy_url)
+    monkeypatch.setattr(shell, 'is_proxy_reachable', lambda url: False)
+    monkeypatch.setattr(shell, 'run_cmd', lambda *a: shell.CmdResult(0, ctx.proxy_url + '\n'))
+    child = ctx.env.copy()
+    shell._refresh_scoop_proxy(ctx, child)
+    assert child == {'NO_PROXY': 'localhost,github.com'}
+    assert ctx.env['HTTPS_PROXY'] == ctx.proxy_url
+    monkeypatch.setattr(shell, 'is_proxy_reachable', lambda url: True)
+    shell._refresh_scoop_proxy(ctx, child)
+    assert child['HTTPS_PROXY'] == ctx.proxy_url
+    assert 'github.com' not in child['NO_PROXY']
+
+
+def test_scoop_preserves_custom_proxy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Do not bypass custom environment or Git proxy settings."""
+    ctx = InstallContext(tmp_path, PlatformInfo('windows', 'x64'), env={})
+    monkeypatch.setattr(shell, 'is_proxy_reachable', lambda url: False)
+    monkeypatch.setattr(shell, 'run_cmd', lambda *a: shell.CmdResult(0, 'http://custom:8000'))
+    child = {'HTTPS_PROXY': 'http://custom:8000'}
+    shell._refresh_scoop_proxy(ctx, child)
+    assert child == {'HTTPS_PROXY': 'http://custom:8000'}
+    child.clear()
+    shell._refresh_scoop_proxy(ctx, child)
+    assert not child
 
 
 @pytest.mark.parametrize('mode', ['bytes', 'download', 'head'])

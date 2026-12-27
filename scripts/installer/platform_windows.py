@@ -396,9 +396,13 @@ def _install_scoop_group(ctx: InstallContext, label: str, pkgs: tuple[str, ...],
                 else:
                     ctx.log(f'  {pkg} is running — skipping update')
             else:
-                run_cmd(['scoop', 'update', pkg], ctx)
+                result = run_cmd(['scoop', 'update', pkg], ctx)
+                if not result.ok:
+                    ctx.warn(f'Scoop update failed for {pkg} (exit {result.returncode})')
         else:
-            run_cmd(['scoop', 'install', pkg], ctx)
+            result = run_cmd(['scoop', 'install', pkg], ctx, capture=False)
+            if not result.ok or not (_scoop_root(ctx) / 'apps' / pkg / 'current').is_dir():
+                ctx.warn(f'Scoop install did not complete for {pkg} (exit {result.returncode})')
 
 
 def _find_msvc_bin_dir(ctx: InstallContext) -> Path | None:

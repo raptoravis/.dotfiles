@@ -435,10 +435,11 @@ def _ensure_scoop_bucket(
     ctx.log(f'Adding Scoop bucket: {bucket}' + (f' ({bucket_url})' if bucket_url else ''))
     argv = ['scoop', 'bucket', 'add', bucket, bucket_url] if bucket_url else ['scoop', 'bucket', 'add', bucket]
     res = run_cmd(argv, ctx)
-    if res.ok:
+    if res.ok and (scoop_root / 'buckets' / bucket).is_dir():
         ensured_buckets.add(bucket)
         return True
-    ctx.warn(f'Failed to add Scoop bucket {bucket} (exit {res.returncode})')
+    detail = (res.stderr.strip() or res.stdout.strip() or 'bucket directory missing').splitlines()[-1]
+    ctx.warn(f'Failed to add Scoop bucket {bucket} (exit {res.returncode}): {detail}')
     return False
 
 
@@ -453,9 +454,9 @@ def _install_via_scoop(
         return False
     ctx.log(f'RESTORE {app["id"]}: scoop install {spec}')
     res = run_cmd(['scoop', 'install', spec], ctx, capture=False)
-    if res.ok:
+    if res.ok and _scoop_bucket_and_name(spec)[1].lower() in installed_scoop_apps(ctx):
         return True
-    ctx.warn(f'{app["id"]}: scoop install {spec} failed (exit {res.returncode})')
+    ctx.warn(f'{app["id"]}: scoop install {spec} did not complete (exit {res.returncode})')
     return False
 
 
@@ -640,16 +641,17 @@ def _restore_windows_apps(
     scoop_installed = installed_scoop_apps(ctx)
     winget_cache: dict[str, set[str]] = {}
     ensured_buckets: set[str] = set()
-    failures = 0
+    failures: list[str] = []
     cache = _cache_root(ctx)
     for app in selected:
         if not app.get('release') and not app.get('package_managers'):
             ctx.log(f'PENDING {app["id"]}: {app["notes"]}')
-            failures += int(explicit_selection)
+            if explicit_selection:
+                failures.append(app['id'])
             continue
         if ctx.platform.arch not in app['architectures']:
             ctx.warn(f'Unsupported architecture for {app["id"]}: {ctx.platform.arch}')
-            failures += 1
+            failures.append(app['id'])
             continue
         try:
             reason = (
@@ -665,7 +667,9 @@ def _restore_windows_apps(
                 disable_udp()
         except (OSError, TypeError, ValueError, RuntimeError, urllib.error.URLError) as exc:
             ctx.warn(f'{app["id"]}: {exc}')
-            failures += 1
+            failures.append(app['id'])
+    if failures:
+        ctx.warn('Failed Windows apps: ' + ', '.join(failures))
     return 1 if failures else 0
 
 

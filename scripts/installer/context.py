@@ -174,6 +174,7 @@ class InstallContext:
     set_hostname: str = ''
     use_color: bool = field(default_factory=_supports_color)
     sudo_unavailable: bool = False
+    proxy_explicit: bool = False
 
     # --- Logging helpers ---
 

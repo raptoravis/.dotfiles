@@ -196,6 +196,8 @@ def run_cmd(
     run_env = dict(ctx.env if ctx is not None else os.environ)
     if env:
         run_env.update(env)
+    if ctx and ctx.platform.is_windows and argv[0] == 'scoop' and not ctx.proxy_explicit:
+        _refresh_scoop_proxy(ctx, run_env)
     effective_argv: list[str] | str = argv
     if not shell and os.name == 'nt':
         effective_argv = _resolve_windows_argv(argv, run_env)
@@ -327,6 +329,23 @@ def configure_session_proxy_env(
         if removed:
             _env_delete_ci(env, ('NODE_USE_ENV_PROXY',))
     return False
+
+
+def _refresh_scoop_proxy(ctx: InstallContext, env: dict[str, str]) -> None:
+    """Recheck the auto-detected proxy on each Scoop invocation during long Windows installs."""
+    proxy = ctx.proxy_url
+    if not proxy or any(_env_get_ci(env, name) not in ('', proxy) for name in _PROXY_ENV_NAMES):
+        return
+    if configure_session_proxy_env(env, proxy, is_windows=True):
+        return
+    # Git can still inherit the same dead endpoint from ~/.gitconfig. Limit the
+    # exception to GitHub in this child, without changing the user's Git settings.
+    git_proxy = run_cmd(['git', 'config', '--get-urlmatch', 'http.proxy', 'https://github.com/'], ctx)
+    if git_proxy.ok and git_proxy.stdout.strip().rstrip('/') == proxy.rstrip('/'):
+        exclusions = _env_get_ci(env, 'NO_PROXY')
+        _env_delete_ci(env, ('NO_PROXY',))
+        env['NO_PROXY'] = ','.join(filter(None, (exclusions, 'github.com')))
+        ctx.warn('Local proxy unavailable, trying GitHub directly for this Scoop command')
 
 
 def is_proxy_reachable(proxy_url: str, timeout: float = 1.0) -> bool:

@@ -340,6 +340,27 @@ def _write_catalog(ctx: InstallContext, apps: list[dict]) -> None:
     )
 
 
+def _record_scoop_install(ctx: InstallContext, commands: list[list[str]], argv: list[str]) -> CmdResult:
+    commands.append(argv)
+    if argv[:3] == ['scoop', 'bucket', 'add']:
+        (ctx.home / 'scoop' / 'buckets' / argv[3]).mkdir(parents=True)
+    if argv[:2] == ['scoop', 'install']:
+        (ctx.home / 'scoop' / 'apps' / argv[2].split('/')[-1] / 'current').mkdir(parents=True)
+    return CmdResult(0)
+
+
+def test_scoop_zero_exit_without_files_is_failure(
+    desktop_context: InstallContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failed bucket clone must not be cached, and a failed download must not count as installed."""
+    monkeypatch.setattr(desktop_apps, 'cmd_exists', lambda *a: True)
+    monkeypatch.setattr(desktop_apps, 'run_cmd', lambda *a, **k: CmdResult(0))
+    buckets: set[str] = set()
+    assert not desktop_apps._ensure_scoop_bucket(desktop_context, 'extras', buckets)
+    assert not buckets
+    assert not desktop_apps._install_via_scoop(desktop_context, {'id': 'example'}, 'main/example', buckets)
+
+
 def test_prefers_scoop_and_adds_missing_bucket(
     desktop_context: InstallContext, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -351,8 +372,7 @@ def test_prefers_scoop_and_adds_missing_bucket(
     commands: list[list[str]] = []
 
     def run(argv: list[str], *args: object, **kwargs: object) -> CmdResult:
-        commands.append(argv)
-        return CmdResult(0)
+        return _record_scoop_install(desktop_context, commands, argv)
 
     monkeypatch.setattr(desktop_apps, 'cmd_exists', lambda cmd, ctx=None: cmd in {'scoop', 'winget'})
     monkeypatch.setattr(desktop_apps, 'run_cmd', run)
@@ -377,7 +397,9 @@ def test_adds_custom_scoop_bucket_url(desktop_context: InstallContext, monkeypat
 
     commands: list[list[str]] = []
     monkeypatch.setattr(desktop_apps, 'cmd_exists', lambda cmd, ctx=None: cmd == 'scoop')
-    monkeypatch.setattr(desktop_apps, 'run_cmd', lambda argv, *a, **k: (commands.append(argv), CmdResult(0))[1])
+    monkeypatch.setattr(
+        desktop_apps, 'run_cmd', lambda argv, *a, **k: _record_scoop_install(desktop_context, commands, argv)
+    )
     monkeypatch.setattr(desktop_apps, 'http_download', lambda *a, **k: pytest.fail('Unexpected direct download'))
 
     assert desktop_apps.restore_apps(desktop_context, dry_run=False, download_only=False, app_ids=[]) == 0

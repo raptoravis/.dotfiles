@@ -151,6 +151,7 @@ def main(argv: list[str] | None = None, *, repo_root: Path | None = None) -> int
         platform=plat,
         env=env,
         proxy_url=proxy_url,
+        proxy_explicit=args.proxy_url is not None,
         skip_xcode=skip_xcode,
         set_hostname=set_hostname,
     )

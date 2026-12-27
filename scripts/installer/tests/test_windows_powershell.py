@@ -35,6 +35,18 @@ def _make_win_ctx(tmp_path: Path, *, env: dict[str, str] | None = None) -> Insta
     )
 
 
+def test_scoop_group_warns_on_missing_install_and_failed_update(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Surface incomplete bootstrap installs even when Scoop returned success."""
+    ctx = _make_win_ctx(tmp_path)
+    monkeypatch.setattr(platform_windows, 'run_cmd', lambda argv, *a, **kw: CmdResult(int(argv[1] == 'update')))
+    platform_windows._install_scoop_group(ctx, 'tools', ('missing', 'existing'), {'existing'})
+    output = capsys.readouterr()
+    assert 'install did not complete for missing' in output.err + output.out
+    assert 'update failed for existing' in output.err + output.out
+
+
 @pytest.mark.skipif(os.name != 'nt', reason='Windows process-tree timeout regression')
 def test_run_cmd_timeout_kills_descendants_holding_output(tmp_path: Path) -> None:
     """A timed command must return and terminate children that inherit its output pipes."""
