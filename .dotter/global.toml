@@ -40,6 +40,8 @@ theme_wt         = "Tokyo Night"               # Windows Terminal — define col
 # ("未能打开配置文件 … 因为它包含不受信任的装入点") — the repo commonly lives on
 # D: while the profile lives on C:, so networkingMode=mirrored silently never
 # applied. install.py deploys it as a real copy instead.
+# Scoop's Windows Terminal gets a dotter symlink; Store/MSIX Windows Terminal
+# (WindowsApps wt.exe) receives a real copy via install.py.
 "windows/terminal/settings.json" = "~/scoop/apps/windows-terminal/current/settings/settings.json"
 
 [mac.files]

@@ -833,6 +833,42 @@ def _ensure_windows_dotter_local_toml(ctx: InstallContext) -> None:
     ctx.log('Added herdr_shell = "pwsh.exe" to .dotter/local.toml')
 
 
+def _deploy_store_windows_terminal_settings(ctx: InstallContext) -> None:
+    """Copy windows/terminal/settings.json into Store/MSIX Windows Terminal LocalState.
+
+    dotter maps the single source file to Scoop's WT path; Windows 11's native
+    WindowsApps wt.exe reads the MSIX package's LocalState/settings.json instead
+    (and AppContainer processes should receive a real file rather than a
+    cross-volume symlink).
+    """
+    src = ctx.dotfiles_dir / 'windows' / 'terminal' / 'settings.json'
+    if not src.is_file():
+        return
+    local_app_data = Path(os.environ.get('LOCALAPPDATA') or (ctx.home / 'AppData' / 'Local'))
+    packages_dir = local_app_data / 'Packages'
+    for pkg_name in (
+        'Microsoft.WindowsTerminal_8wekyb3d8bbwe',
+        'Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe',
+    ):
+        local_state = packages_dir / pkg_name / 'LocalState'
+        if not local_state.is_dir():
+            continue
+        dst = local_state / 'settings.json'
+        is_link = False
+        if dst.exists() or dst.is_symlink():
+            st = os.lstat(dst)
+            reparse = getattr(st, 'st_file_attributes', 0) & getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 0x0400)
+            is_link = stat.S_ISLNK(st.st_mode) or bool(reparse)
+        needs_copy = not dst.exists() or is_link or sha256_file(src) != sha256_file(dst)
+        if not needs_copy:
+            ctx.log(f'Store Windows Terminal settings already up to date ({pkg_name})')
+            continue
+        if is_link:
+            dst.unlink(missing_ok=True)
+        ctx.log(f'Deploying Store Windows Terminal settings (real copy) -> {dst}')
+        shutil.copy2(src, dst)
+
+
 def _deploy_wslconfig_real_copy(ctx: InstallContext) -> None:
     src = ctx.dotfiles_dir / 'windows' / 'wsl' / '.wslconfig'
     dst = ctx.home / '.wslconfig'
@@ -932,6 +968,7 @@ def run_windows_install(ctx: InstallContext) -> int:
     _ensure_windows_dotter_local_toml(ctx)
     deploy_dotter(ctx, fatal=False)
     _deploy_wslconfig_real_copy(ctx)
+    _deploy_store_windows_terminal_settings(ctx)
 
     wt_settings = _scoop_root(ctx) / 'apps' / 'windows-terminal' / 'current' / 'settings'
     if wt_settings.parent.is_dir():
