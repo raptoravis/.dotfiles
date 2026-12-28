@@ -136,6 +136,7 @@ def test_instruction_files_and_idempotency(tmp_path: Path) -> None:
     first = target.read_bytes().decode('utf-8')
     assert first.startswith(f'{original}\n\n')
     assert first.count('当用户要求使用真实浏览器时，优先使用 `ego-browser`。') == 1  # noqa: RUF001
+    assert 'DOTFILES:GIT-AUTHORIZATION' not in first
     for policy in POLICIES:
         assert policy in first
 
@@ -144,6 +145,56 @@ def test_instruction_files_and_idempotency(tmp_path: Path) -> None:
     target.write_bytes(crlf_bytes)
     install_instructions([target])
     assert target.read_bytes() == crlf_bytes
+
+    # Retired GIT-AUTHORIZATION block is stripped cleanly in start/middle/end/CRLF positions
+    retired_block = (
+        '<!-- DOTFILES:GIT-AUTHORIZATION:START -->\n'
+        '## Git commit and push authorization\n\n'
+        'Do not commit or push unless the user explicitly requests that action.\n'
+        '<!-- DOTFILES:GIT-AUTHORIZATION:END -->'
+    )
+    start_file = tmp_path / 'retired-start.md'
+    start_file.write_text(f'{retired_block}\n\n{POLICIES[0]}\n\n{POLICIES[1]}\n', encoding='utf-8')
+    install_instructions([start_file])
+    assert start_file.read_text(encoding='utf-8') == f'{POLICIES[0]}\n\n{POLICIES[1]}\n'
+
+    middle_file = tmp_path / 'retired-middle.md'
+    retired_crlf = f'  {retired_block.replace(chr(10), chr(13) + chr(10))}  '
+    middle_file.write_bytes(f'\ufeff# Custom\r\n\r\n{retired_crlf}\r\n\r\n# Footer\r\n'.encode())
+    install_instructions([middle_file])
+    middle_content = middle_file.read_bytes().decode('utf-8')
+    assert middle_content.startswith('\ufeff# Custom\r\n\r\n# Footer\r\n\n')
+    assert 'DOTFILES:GIT-AUTHORIZATION' not in middle_content
+    for policy in POLICIES:
+        assert policy in middle_content
+
+    end_file = tmp_path / 'retired-end.md'
+    end_file.write_text(f'{POLICIES[0]}\n\n{POLICIES[1]}\n\n{retired_block}\n', encoding='utf-8')
+    install_instructions([end_file])
+    assert end_file.read_text(encoding='utf-8') == f'{POLICIES[0]}\n\n{POLICIES[1]}\n'
+
+    # File with only BOM + retired block leaves no stray BOM or leading blank line
+    only_file = tmp_path / 'retired-only.md'
+    only_file.write_bytes(f'\ufeff{retired_block}\n'.encode())
+    install_instructions([only_file])
+    assert only_file.read_bytes().decode('utf-8') == f'{POLICIES[0]}\n\n{POLICIES[1]}\n'
+
+    # Duplicate retired blocks, unclosed stray START, and inline mentions
+    edge_file = tmp_path / 'retired-edge.md'
+    inline_note = 'Note: <!-- DOTFILES:GIT-AUTHORIZATION:START --> ... <!-- DOTFILES:GIT-AUTHORIZATION:END --> inline'
+    edge_file.write_text(
+        f'<!-- DOTFILES:GIT-AUTHORIZATION:START -->\n# Preserved note\n\n'
+        f'{retired_block}\n\n{inline_note}\n\n{retired_block}\n\n{POLICIES[0]}\n\n{POLICIES[1]}\n',
+        encoding='utf-8',
+    )
+    install_instructions([edge_file])
+    expected_edge = (
+        f'<!-- DOTFILES:GIT-AUTHORIZATION:START -->\n# Preserved note\n\n'
+        f'{inline_note}\n\n{POLICIES[0]}\n\n{POLICIES[1]}\n'
+    )
+    assert edge_file.read_text(encoding='utf-8') == expected_edge
+    install_instructions([edge_file])
+    assert edge_file.read_text(encoding='utf-8') == expected_edge
 
     # Dangling symlink cleaned on POSIX (skip on Windows if unprivileged)
     dangling = tmp_path / 'dangling.md'

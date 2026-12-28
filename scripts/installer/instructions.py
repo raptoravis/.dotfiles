@@ -12,6 +12,8 @@ from .shell import run_cmd
 
 _OMP_PROFILE_RE = re.compile(r'^[a-z0-9][a-z0-9._-]{0,63}$')
 _WINDOWS_RESERVED_RE = re.compile(r'^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)', re.IGNORECASE)
+_TRAILING_NEWLINES_RE = re.compile(r'(?:\r?\n)+$')
+_LEADING_NEWLINES_RE = re.compile(r'^(?:\r?\n)+')
 
 POLICIES: tuple[str, ...] = (
     (
@@ -25,21 +27,61 @@ POLICIES: tuple[str, ...] = (
         '<!-- DOTFILES:GENERAL:END -->'
     ),
     (
-        '<!-- DOTFILES:GIT-AUTHORIZATION:START -->\n'
-        '## Git commit and push authorization\n\n'
-        'Do not commit or push unless the user explicitly requests that action. '
-        'Authorization to commit does not authorize push; authorization to push '
-        'does not authorize creating commits. Completing a task, passing tests, '
-        'or a workflow suggesting commit/push is not authorization.\n'
-        '<!-- DOTFILES:GIT-AUTHORIZATION:END -->'
-    ),
-    (
         '<!-- DOTFILES:REAL-BROWSER:START -->\n'
         '## 真实浏览器\n\n'
         '- 当用户要求使用真实浏览器时，优先使用 `ego-browser`。\n'  # noqa: RUF001
         '<!-- DOTFILES:REAL-BROWSER:END -->'
     ),
 )
+
+
+def _build_removed_policy_pattern(name: str) -> re.Pattern[str]:
+    escaped = re.escape(name)
+    start = rf'<!-- DOTFILES:{escaped}:START -->'
+    end = rf'<!-- DOTFILES:{escaped}:END -->'
+    return re.compile(rf'^[ \t]*{start}(?:(?!{start}).)*?{end}[ \t]*(?=\r?$)', re.DOTALL | re.MULTILINE)
+
+
+REMOVED_POLICY_NAMES: tuple[str, ...] = ('GIT-AUTHORIZATION',)
+_REMOVED_POLICY_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
+    _build_removed_policy_pattern(name) for name in REMOVED_POLICY_NAMES
+)
+
+
+def _strip_removed_policies(text: str) -> str:
+    """Remove retired managed policy blocks while preserving surrounding user content and line endings."""
+    bom = '\ufeff' if text.startswith('\ufeff') else ''
+    body = text[len(bom) :]
+    changed = False
+    for pattern in _REMOVED_POLICY_PATTERNS:
+        while True:
+            match = pattern.search(body)
+            if match is None:
+                break
+            changed = True
+            before = body[: match.start()]
+            after = body[match.end() :]
+            eol = '\r\n' if ('\r\n' in match.group(0) or '\r\n' in before or '\r\n' in after) else '\n'
+
+            trailing = _TRAILING_NEWLINES_RE.search(before)
+            leading = _LEADING_NEWLINES_RE.search(after)
+            n_before = trailing.group(0).count('\n') if trailing else 0
+            n_after = leading.group(0).count('\n') if leading else 0
+            before_stripped = before[: trailing.start()] if trailing else before
+            after_stripped = after[leading.end() :] if leading else after
+
+            if not before_stripped and not after_stripped:
+                body = ''
+            elif not before_stripped:
+                body = after_stripped
+            elif not after_stripped:
+                body = before_stripped + (eol if (n_before or n_after) else '')
+            else:
+                sep = eol * min(2, max(n_before, n_after)) if (n_before or n_after) else ''
+                body = f'{before_stripped}{sep}{after_stripped}'
+    if not changed:
+        return text
+    return f'{bom}{body}' if body else ''
 
 
 def _resolve_omp_dir(home: Path, env: dict[str, str], resolved_omp_dir: Path | str | None) -> Path:
@@ -83,22 +125,28 @@ def instruction_files(
 
 
 def install_instructions(files: list[Path]) -> None:
-    """Append missing managed policy blocks to each instruction file without altering existing text."""
+    """Remove retired managed policy blocks and append missing ones without altering other text."""
     for file_path in files:
         exists = file_path.exists()
         if not exists and file_path.is_symlink():
             # Clean up dangling legacy dotter symlink before writing fresh file.
             file_path.unlink()
         existing = file_path.read_bytes().decode('utf-8') if exists else ''
-        normalized = existing.replace('\r\n', '\n')
+        cleaned = _strip_removed_policies(existing)
+        normalized = cleaned.replace('\r\n', '\n')
         missing = [policy for policy in POLICIES if policy not in normalized]
-        if not missing:
+        if cleaned == existing and not missing:
             continue
         file_path.parent.mkdir(parents=True, exist_ok=True)
-        separator = ('\n' if existing.endswith('\n') else '\n\n') if existing else ''
-        payload = f'{separator}' + '\n\n'.join(missing) + '\n'
-        with file_path.open('a', encoding='utf-8', newline='') as handle:
-            handle.write(payload)
+        if cleaned != existing:
+            separator = ('\n' if cleaned.endswith('\n') else '\n\n') if (missing and cleaned) else ''
+            payload = (f'{separator}' + '\n\n'.join(missing) + '\n') if missing else ''
+            file_path.write_bytes(f'{cleaned}{payload}'.encode())
+        else:
+            separator = ('\n' if existing.endswith('\n') else '\n\n') if existing else ''
+            payload = f'{separator}' + '\n\n'.join(missing) + '\n'
+            with file_path.open('a', encoding='utf-8', newline='') as handle:
+                handle.write(payload)
 
 
 def install_all_agent_instructions(ctx: InstallContext) -> bool:

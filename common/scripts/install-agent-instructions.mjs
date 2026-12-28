@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Append local policy after agent/plugin setup without replacing user instructions.
+// Remove retired managed policy blocks and append missing ones without altering other user instructions.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -46,13 +46,6 @@ const policies = [
         '<!-- DOTFILES:GENERAL:END -->',
     ].join('\n'),
     [
-        '<!-- DOTFILES:GIT-AUTHORIZATION:START -->',
-        '## Git commit and push authorization',
-        '',
-        'Do not commit or push unless the user explicitly requests that action. Authorization to commit does not authorize push; authorization to push does not authorize creating commits. Completing a task, passing tests, or a workflow suggesting commit/push is not authorization.',
-        '<!-- DOTFILES:GIT-AUTHORIZATION:END -->',
-    ].join('\n'),
-    [
         '<!-- DOTFILES:REAL-BROWSER:START -->',
         '## 真实浏览器',
         '',
@@ -60,6 +53,55 @@ const policies = [
         '<!-- DOTFILES:REAL-BROWSER:END -->',
     ].join('\n'),
 ];
+
+function escapeRegExp(value) {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+const removedPolicyPatterns = ['GIT-AUTHORIZATION'].map(name => {
+    const escaped = escapeRegExp(name);
+    const start = `<!-- DOTFILES:${escaped}:START -->`;
+    const end = `<!-- DOTFILES:${escaped}:END -->`;
+    return new RegExp(`^[ \\t]*${start}(?:(?!${start})[\\s\\S])*?${end}[ \\t]*(?=\\r?$)`, 'm');
+});
+
+function stripRemovedPolicies(text) {
+    const bom = text.startsWith('\uFEFF') ? '\uFEFF' : '';
+    let body = text.slice(bom.length);
+    let changed = false;
+    for (const pattern of removedPolicyPatterns) {
+        for (;;) {
+            const match = pattern.exec(body);
+            if (!match) break;
+            changed = true;
+            const before = body.slice(0, match.index);
+            const after = body.slice(match.index + match[0].length);
+            const eol = (match[0].includes('\r\n') || before.includes('\r\n') || after.includes('\r\n'))
+                ? '\r\n'
+                : '\n';
+
+            const trailing = /(?:\r?\n)+$/.exec(before);
+            const leading = /^(?:\r?\n)+/.exec(after);
+            const nBefore = trailing ? trailing[0].split('\n').length - 1 : 0;
+            const nAfter = leading ? leading[0].split('\n').length - 1 : 0;
+            const beforeStripped = trailing ? before.slice(0, trailing.index) : before;
+            const afterStripped = leading ? after.slice(leading[0].length) : after;
+
+            if (!beforeStripped && !afterStripped) {
+                body = '';
+            } else if (!beforeStripped) {
+                body = afterStripped;
+            } else if (!afterStripped) {
+                body = beforeStripped + (nBefore || nAfter ? eol : '');
+            } else {
+                const sep = (nBefore || nAfter) ? eol.repeat(Math.min(2, Math.max(nBefore, nAfter))) : '';
+                body = `${beforeStripped}${sep}${afterStripped}`;
+            }
+        }
+    }
+    if (!changed) return text;
+    return body ? `${bom}${body}` : '';
+}
 
 export function installInstructions(files) {
     for (const file of files) {
@@ -70,12 +112,19 @@ export function installInstructions(files) {
             fs.unlinkSync(file);
         }
         const existing = exists ? fs.readFileSync(file, 'utf8') : '';
-        const normalized = existing.replace(/\r\n/g, '\n');
+        const cleaned = stripRemovedPolicies(existing);
+        const normalized = cleaned.replace(/\r\n/g, '\n');
         const missing = policies.filter(policy => !normalized.includes(policy));
-        if (missing.length === 0) continue;
+        if (cleaned === existing && missing.length === 0) continue;
         fs.mkdirSync(path.dirname(file), { recursive: true });
-        const separator = existing ? (existing.endsWith('\n') ? '\n' : '\n\n') : '';
-        fs.appendFileSync(file, `${separator}${missing.join('\n\n')}\n`, 'utf8');
+        if (cleaned !== existing) {
+            const separator = missing.length > 0 && cleaned ? (cleaned.endsWith('\n') ? '\n' : '\n\n') : '';
+            const payload = missing.length > 0 ? `${separator}${missing.join('\n\n')}\n` : '';
+            fs.writeFileSync(file, `${cleaned}${payload}`, 'utf8');
+        } else {
+            const separator = existing ? (existing.endsWith('\n') ? '\n' : '\n\n') : '';
+            fs.appendFileSync(file, `${separator}${missing.join('\n\n')}\n`, 'utf8');
+        }
     }
 }
 

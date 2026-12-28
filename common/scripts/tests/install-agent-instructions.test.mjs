@@ -25,7 +25,8 @@ test('replaces dangling instruction links without recreating their targets', t =
         assert.equal(fs.lstatSync(agents).isSymbolicLink(), false);
         assert.equal(fs.existsSync(path.dirname(target)), false);
         const first = fs.readFileSync(agents, 'utf8');
-        assert.match(first, /Do not commit or push unless the user explicitly requests that action/);
+        assert.match(first, /面向用户的叙述默认使用简体中文/);
+        assert.doesNotMatch(first, /DOTFILES:GIT-AUTHORIZATION/);
         installInstructions([agents]);
         assert.equal(fs.readFileSync(agents, 'utf8'), first);
 
@@ -59,9 +60,8 @@ test('creates global instructions, preserves existing content, and is idempotent
             assert.match(content, /面向用户的叙述默认使用简体中文/);
             assert.match(content, /先给结论与影响，再给行动、待决策和必要证据/);
             assert.match(content, /当用户要求使用真实浏览器时，优先使用 `ego-browser`。/);
-            assert.match(content, /Do not commit or push unless the user explicitly requests that action/);
-            assert.match(content, /Authorization to commit does not authorize push/);
-            assert.match(content, /authorization to push does not authorize creating commits/);
+            assert.doesNotMatch(content, /DOTFILES:GIT-AUTHORIZATION/);
+            assert.doesNotMatch(content, /Do not commit or push unless the user explicitly requests that action/);
         }
         run();
         assert.deepEqual([agents, claude].map(file => fs.readFileSync(file, 'utf8')), first);
@@ -69,6 +69,71 @@ test('creates global instructions, preserves existing content, and is idempotent
         const crlf = fs.readFileSync(agents, 'utf8');
         run();
         assert.equal(fs.readFileSync(agents, 'utf8'), crlf);
+    } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+    }
+});
+
+test('strips retired git-authorization policy block while preserving surrounding content', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'retired-agent-instructions-'));
+    try {
+        const retired = [
+            '<!-- DOTFILES:GIT-AUTHORIZATION:START -->',
+            '## Git commit and push authorization',
+            '',
+            'Do not commit or push unless the user explicitly requests that action.',
+            '<!-- DOTFILES:GIT-AUTHORIZATION:END -->',
+        ].join('\n');
+        const startFile = path.join(root, 'start.md');
+        fs.writeFileSync(startFile, `${retired}\n\n# Keep me\n`);
+        installInstructions([startFile]);
+        const startContent = fs.readFileSync(startFile, 'utf8');
+        assert.ok(startContent.startsWith('# Keep me\n\n<!-- DOTFILES:GENERAL:START -->'));
+        assert.doesNotMatch(startContent, /DOTFILES:GIT-AUTHORIZATION/);
+
+        const middleFile = path.join(root, 'middle.md');
+        const retiredCrlf = `  ${retired.replace(/\n/g, '\r\n')}  `;
+        fs.writeFileSync(middleFile, `\uFEFF# Top\r\n\r\n${retiredCrlf}\r\n\r\n# Bottom\r\n`);
+        installInstructions([middleFile]);
+        const middleContent = fs.readFileSync(middleFile, 'utf8');
+        assert.ok(middleContent.startsWith('\uFEFF# Top\r\n\r\n# Bottom\r\n\n'));
+        assert.doesNotMatch(middleContent, /DOTFILES:GIT-AUTHORIZATION/);
+
+        // Strip-only path when all active policies are already present
+        const activeOnly = startContent.slice('# Keep me\n\n'.length);
+        const endFile = path.join(root, 'end.md');
+        fs.writeFileSync(endFile, `${activeOnly}\n${retired}\n`);
+        installInstructions([endFile]);
+        const endContent = fs.readFileSync(endFile, 'utf8');
+        assert.equal(endContent, activeOnly);
+
+        // File containing only BOM + retired block leaves no stray BOM or leading blank line
+        const onlyFile = path.join(root, 'only.md');
+        fs.writeFileSync(onlyFile, `\uFEFF${retired}\n`);
+        installInstructions([onlyFile]);
+        const onlyContent = fs.readFileSync(onlyFile, 'utf8');
+        assert.equal(onlyContent, activeOnly);
+
+        // Duplicate retired blocks, unclosed stray START, and inline mentions
+        const edgeFile = path.join(root, 'edge.md');
+        const inlineNote = 'Note: <!-- DOTFILES:GIT-AUTHORIZATION:START --> ... <!-- DOTFILES:GIT-AUTHORIZATION:END --> inline';
+        fs.writeFileSync(
+            edgeFile,
+            `<!-- DOTFILES:GIT-AUTHORIZATION:START -->\n# Preserved note\n\n${retired}\n\n${inlineNote}\n\n${retired}\n\n${activeOnly}`,
+        );
+        installInstructions([edgeFile]);
+        const edgeContent = fs.readFileSync(edgeFile, 'utf8');
+        assert.equal(
+            edgeContent,
+            `<!-- DOTFILES:GIT-AUTHORIZATION:START -->\n# Preserved note\n\n${inlineNote}\n\n${activeOnly}`,
+        );
+
+        installInstructions([startFile, middleFile, endFile, onlyFile, edgeFile]);
+        assert.equal(fs.readFileSync(startFile, 'utf8'), startContent);
+        assert.equal(fs.readFileSync(middleFile, 'utf8'), middleContent);
+        assert.equal(fs.readFileSync(endFile, 'utf8'), endContent);
+        assert.equal(fs.readFileSync(onlyFile, 'utf8'), onlyContent);
+        assert.equal(fs.readFileSync(edgeFile, 'utf8'), edgeContent);
     } finally {
         fs.rmSync(root, { recursive: true, force: true });
     }
