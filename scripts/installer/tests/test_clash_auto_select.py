@@ -122,6 +122,35 @@ def test_choose_only_fresh_healthy_nodes() -> None:
     assert auto.choose([], 'previously-good') == 'REJECT'
 
 
+def test_failed_retest_renews_cooldown_when_deadline_expires_during_scan(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A new failure must start a fresh cooldown even if the scan began with an unexpired old one."""
+    clock = Mock(return_value=100)
+    monkeypatch.setattr(auto.time, 'time', clock)
+    (tmp_path / 'auto-select-status.json').write_text(
+        json.dumps({'retry_after': {'bad': 105}}), encoding='utf-8'
+    )
+    controller = Mock()
+    controller.proxies.return_value = {
+        auto.AUTO_GROUP: {'type': 'Selector', 'all': ['REJECT', 'good', 'bad'], 'now': 'good'},
+        auto.PROBE_GROUP: {'type': 'Selector'},
+    }
+    monkeypatch.setattr(auto, 'Controller', Mock(return_value=controller))
+
+    def probe(client, name):
+        clock.return_value = 110
+        if name == 'bad':
+            raise OSError('Failed again after the old cooldown expired')
+        return auto.Health(name, '8.8.8.8', 'JP', 100)
+
+    monkeypatch.setattr(auto, 'probe', probe)
+    report = auto.check_once(tmp_path)
+    assert report['selected'] == 'good'
+    assert report['excluded'] == {'bad': 'OSError'}
+    assert report['retry_after'] == {'bad': 110 + auto.COOLDOWN}
+
+
 @pytest.mark.parametrize('candidates', [[], ['broken']])
 def test_no_fallback_to_unverified_nodes(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, candidates: list[str]

@@ -29,6 +29,7 @@ TIMEOUT = 6
 INTERVAL = 60
 TOLERANCE_MS = 50
 COOLDOWN = 600
+COOLING_DOWN = 'Cooling down after failed validation'
 LOG = logging.getLogger('clash-auto-select')
 
 
@@ -227,7 +228,7 @@ def scan_candidates(
     for node in sorted(candidates, key=lambda name: name != current):
         try:
             if quarantine and quarantine.get(node, 0) > time.time():
-                raise ValueError('Cooling down after failed validation')  # noqa: TRY301 - same exclusion handling
+                raise ValueError(COOLING_DOWN)  # noqa: TRY301 - same exclusion handling
             health = probe(controller, node)
         except (OSError, ValueError, http.client.HTTPException) as exc:
             reason = str(exc) if isinstance(exc, ValueError) else type(exc).__name__
@@ -299,7 +300,10 @@ def check_once(root: Path, *, activate: bool = False) -> dict:
         report = {
             'checked_at': time.time(), 'selected': winner,
             'healthy': [asdict(health) for health in healthy], 'excluded': rejected,
-            'retry_after': {name: quarantine.get(name, time.time() + COOLDOWN) for name in rejected},
+            'retry_after': {
+                name: quarantine[name] if reason == COOLING_DOWN else time.time() + COOLDOWN
+                for name, reason in rejected.items()
+            },
         }
         write_status(root, report)
         LOG.info('Selected %s; healthy=%d excluded=%d', winner, len(healthy), len(rejected))
