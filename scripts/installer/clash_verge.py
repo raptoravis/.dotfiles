@@ -17,6 +17,8 @@ RULES = Path(__file__).resolve().parents[2] / 'common/clash-verge/rustdesk.yaml'
 TAILSCALE = Path(__file__).resolve().parents[2] / 'common/clash-verge/tailscale.yaml'
 TAILSCALE_BEGIN = '// BEGIN managed tailscale'
 TAILSCALE_END = '// END managed tailscale'
+AUTO_SELECTION = RULES.with_name('auto-select.js')
+AUTO_GROUP = '⚡ 低延迟精选(脚本)'
 
 _RUSTDESK_RULE_RE = re.compile(r'(?:DOMAIN|AND),[a-zA-Z0-9.,()-]+,DIRECT')
 _TAILSCALE_RULE_RE = re.compile(
@@ -136,6 +138,9 @@ def _ensure_config(script: Path, config: ManagedConfig) -> bool:
     indent = target[1]
     updated = source
 
+    if AUTO_GROUP in source:
+        updated = _ensure_auto_selection(updated, indent, newline)
+
     block = _tailscale_block(indent, newline, config)
     existing_block = _MANAGED_BLOCK_RE.search(updated)
     if existing_block:
@@ -158,6 +163,32 @@ def _ensure_config(script: Path, config: ManagedConfig) -> bool:
     _write_atomic(script, updated)
     print(f'Updated Clash Verge global script ({len(missing)} rule(s) added, Tailscale DNS/TUN synced).')
     return True
+
+
+def _ensure_auto_selection(source: str, indent: str, newline: str) -> str:
+    """Upgrade the existing automatic group without changing unrelated profile customizations."""
+    block = newline.join(indent + line[2:] for line in AUTO_SELECTION.read_text(encoding='utf-8').splitlines())
+    block += newline
+    managed = re.search(
+        r'(?m)^[ \t]*// BEGIN managed auto selection\r?\n.*?^[ \t]*// END managed auto selection[^\S\r\n]*\r?\n',
+        source,
+        re.DOTALL,
+    )
+    if managed:
+        return source[: managed.start()] + block + source[managed.end() :]
+
+    # Migrate the old host script's complete group setup, retaining its custom rules below.
+    legacy = re.search(
+        r'(?m)^[ \t]*const groupName = [^\r\n]+低延迟精选\(脚本\)[^\r\n]+;\r?\n.*?(?=^[ \t]*// 追加自定义进程规则)',
+        source,
+        re.DOTALL,
+    )
+    if legacy:
+        return source[: legacy.start()] + block + newline + source[legacy.end() :]
+
+    anchor = re.search(r'(?m)^[ \t]*return config;?[^\S\r\n]*\r?\n[ \t]*\}\s*\Z', source)
+    assert anchor is not None
+    return source[: anchor.start()] + block + source[anchor.start() :]
 
 
 def _format_yaml_item(item: str) -> str:

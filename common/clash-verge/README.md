@@ -1,9 +1,60 @@
-# Clash Verge Rev 全局扩展规则（RustDesk / Tailscale）
+# Clash Verge Rev 全局扩展与自动选节点
 
 执行 `cargo make deploy` 时，Dotter 的部署后钩子读取 [rustdesk.yaml](rustdesk.yaml)
 和 [tailscale.yaml](tailscale.yaml)，将缺少的直连规则、DNS `fake-ip-filter` 和 TUN
 `route-exclude-address` 写入 Clash Verge Rev 全局扩展脚本 `profiles/Script.js`。
 所有执行 Dotter 部署的入口都会生效，`--dry-run` 不写入也不激活。
+
+## 自动节点的 HTTPS 与出口位置检查
+
+已有 `⚡ 低延迟精选(脚本)` 的全局脚本会迁移到 [auto-select.js](auto-select.js)。
+保留美国、新加坡、日本、韩国的命名范围，排除免费、下载、专用节点；最终能否自动选中
+取决于实际测试结果，不以节点名称或服务器入口 IP 判断出口国家。筛选为空时只保留
+`REJECT`，不会退回全部节点或直连。
+
+[clash_auto_select.py](../../scripts/installer/clash_auto_select.py) 负责持续选择：
+
+- 每个候选节点通过独立的 `127.0.0.1:17891` HTTP listener 出站，绕过普通分流规则。
+  listener 指向隐藏的检测组；测试期间不会把正常流量切到待测节点。
+- 每次验证需要两次独立、校验证书的 GitHub HTTPS 请求成功，并从 Cloudflare 的
+  HTTPS `/cdn-cgi/trace` 读取公开出口 IP 与 `loc` 国家代码。`CN`、未知位置和任何失败
+  都排除。这里的中国按国家代码 `CN` 判断。
+- 每轮先检查当前节点，失败后立即移出自动选择；失败节点冷却 10 分钟再检查。
+  选择延迟最低的已验证节点，当前健康节点与最快节点相差不超过 50 ms 时保留当前节点。
+  正式选定前再次验证。没有可用节点时设为 `REJECT`。
+- 每轮结束后等待 60 秒，再重新检查可用性与出口位置；不是每秒探测，节点在两轮之间
+  发生故障或更换出口时仍可能短暂影响连接。Cloudflare 检测服务不可用时会按位置未知排除。
+- `auto-select-status.json` 和轮转的 `auto-select.log` 位于 Clash Verge Rev 数据目录，
+  包含所选节点、出口国家、延迟和排除原因，不包含订阅凭据。
+
+首次启用，先部署并确认 Clash 已生成新配置，再验证并激活自动选择：
+
+```powershell
+python scripts/installer/clash_verge.py
+python scripts/installer/clash_auto_select.py --activate
+powershell -NoProfile -File scripts/installer/install-clash-auto-select.ps1
+```
+
+Windows 安装命令注册当前用户的 `Dotfiles Clash Auto Select` 登录任务，立即启动后台
+`pythonw --watch`，不需要管理员权限。重复运行会更新任务。仓库移动或 Python 安装位置
+变更后需重新运行安装命令。任务不覆盖用户随后手动选择的主策略组，只维护自动组。
+
+检查任务或停用后台检查（停用前请把主策略切到手动节点）：
+
+```powershell
+Get-ScheduledTask -TaskName 'Dotfiles Clash Auto Select'
+Stop-ScheduledTask -TaskName 'Dotfiles Clash Auto Select'
+Unregister-ScheduledTask -TaskName 'Dotfiles Clash Auto Select' -Confirm:$false
+```
+
+检查程序和生成配置支持 macOS/Linux，使用 `python3` 执行相同命令，并通过本机 controller
+或 Unix socket 控制 Mihomo；登录自启动安装脚本目前仅提供 Windows 版本。其他平台需将
+`python3 /absolute/path/scripts/installer/clash_auto_select.py --watch` 加到用户登录服务。
+后台程序未运行时自动组不会继续进行这些检查。`17892` 是防止重复实例的本机锁端口。
+
+实现依据：[Mihomo listener 指定出站](https://wiki.metacubex.one/config/inbound/listeners/)、
+[Mihomo 本机控制 API](https://wiki.metacubex.one/api/)、
+[Cloudflare trace](https://developers.cloudflare.com/fundamentals/reference/cdn-cgi-endpoint/)。
 
 ## RustDesk 直连
 

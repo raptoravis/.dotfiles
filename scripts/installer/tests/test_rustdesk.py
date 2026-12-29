@@ -127,7 +127,13 @@ def test_permission_denied_prints_chown_hint(
     monkeypatch.setattr(
         rustdesk, '_disabled', Mock(side_effect=PermissionError(13, 'Permission denied', str(config)))
     )
+    repair = Mock(return_value=False)
+    monkeypatch.setattr(rustdesk, '_repair_ownership', repair)
+    run = Mock()
+    monkeypatch.setattr(rustdesk.subprocess, 'run', run)
     rustdesk.disable_udp()
+    repair.assert_called_once_with(config)
+    run.assert_not_called()
     err = capsys.readouterr().err
     assert 'Permission denied' in err
     assert 'sudo chown -R "$(id -un):$(id -gn)"' in err
