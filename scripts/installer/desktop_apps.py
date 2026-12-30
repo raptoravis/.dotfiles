@@ -18,7 +18,7 @@ from .context import InstallContext
 from .fcitx5 import configure_fcitx_login, configure_wetype
 from .linux_user_apps import install_user_deb
 from .rustdesk import disable_udp
-from .shell import cmd_exists, http_download, preferred_powershell, run_cmd, sha256_file
+from .shell import apt_get_command, cmd_exists, http_download, preferred_powershell, run_cmd, sha256_file
 
 
 UNINSTALL_KEY = r'Software\Microsoft\Windows\CurrentVersion\Uninstall'
@@ -999,7 +999,7 @@ def _install_via_apt(ctx: InstallContext, app_id: str, package: str | Path, bina
     if not ctx.sudo_unavailable and cmd_exists('apt-get', ctx) and cmd_exists('sudo', ctx):
         ctx.log(f'RESTORE {app_id}: apt-get install {package}')
         result = run_cmd(
-            ['sudo', 'apt-get', 'install', '-y', str(package)],
+            ['sudo', *apt_get_command(ctx), 'install', '-y', str(package)],
             ctx,
             env={'DEBIAN_FRONTEND': 'noninteractive'},
             capture=False,
@@ -1053,7 +1053,7 @@ def _install_wetype(ctx: InstallContext, image: Path) -> None:
     if packages and not (
         not ctx.sudo_unavailable
         and cmd_exists('apt-get', ctx)
-        and run_cmd(['sudo', 'apt-get', 'install', '-y', *packages], ctx, capture=False).ok
+        and run_cmd(['sudo', *apt_get_command(ctx), 'install', '-y', *packages], ctx, capture=False).ok
     ):
         raise RuntimeError(f'WeType requires: {", ".join(packages)}')
     image.chmod(0o755)

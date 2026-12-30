@@ -11,18 +11,19 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from .context import InstallContext
-from .shell import run_cmd
+from .shell import apt_get_command, run_cmd
 
 
 def _download_packages(ctx: InstallContext, package: str, work: Path) -> list[Path]:
     # Resolve missing dependencies against the host's APT index without changing dpkg state.
-    result = run_cmd(['apt-get', '-s', '--no-install-recommends', 'install', package], ctx, env={'LC_ALL': 'C'})
+    apt = apt_get_command(ctx)
+    result = run_cmd([*apt, '-s', '--no-install-recommends', 'install', package], ctx, env={'LC_ALL': 'C'})
     if not result.ok:
         raise RuntimeError(f'Cannot resolve {package}: {result.stderr}')
     packages = {package, *re.findall(r'^Inst (\S+)', result.stdout, re.MULTILINE)}
     if package == 'redis-server':
         packages.add('redis-tools')  # redis-server links to redis-check-rdb from redis-tools.
-    result = run_cmd(['apt-get', 'download', *sorted(packages)], ctx, cwd=work)
+    result = run_cmd([*apt, 'download', *sorted(packages)], ctx, cwd=work)
     if not result.ok:
         raise RuntimeError(f'Cannot download {package}: {result.stderr}')
     return sorted(work.glob('*.deb'))

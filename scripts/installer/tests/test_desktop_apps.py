@@ -138,8 +138,10 @@ def test_clash_verge_installers_are_bundled_for_every_platform() -> None:
     root = Path(__file__).resolve().parents[3]
     app = next(a for a in desktop_apps.load_catalog(root) if a['id'] == 'clash-verge')
     releases = [app['release'], app['mac']['releases']['arm64'], app['linux']['releases']['x64']]
+    pins = (root / 'scripts/installer/bootstrap.sha256').read_text(encoding='ascii').splitlines()
     assert len(releases) == 3
     for release in releases:
+        assert f"{release['sha256']}  clash-verge/{release['asset']}" in pins
         bundled = root / 'common' / 'vendor' / 'clash-verge' / release['asset']
         assert bundled.is_file(), bundled
         assert desktop_apps.sha256_file(bundled).lower() == release['sha256']

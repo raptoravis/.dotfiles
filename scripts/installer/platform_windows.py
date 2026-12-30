@@ -896,11 +896,12 @@ def _configure_windows_env_and_paths(ctx: InstallContext) -> None:
     ctx.log('Setting user environment variables')
     _set_user_env_var(ctx, 'XDG_CONFIG_HOME', str(ctx.home / '.config'))
     _set_user_env_var(ctx, 'YAZI_CONFIG_HOME', str(ctx.home / '.config' / 'yazi'))
-    if ctx.proxy_url:
+    persist_proxy = bool(ctx.proxy_url) and ctx.env.get('HTTPS_PROXY') == ctx.proxy_url
+    if persist_proxy:
         for var in ('HTTPS_PROXY', 'HTTP_PROXY', 'ALL_PROXY'):
             _set_user_env_var(ctx, var, ctx.proxy_url)
 
-    configure_git_global(ctx, probe_proxy=False, force_proxy=bool(ctx.proxy_url), longpaths=True)
+    configure_git_global(ctx, probe_proxy=False, force_proxy=persist_proxy, longpaths=True)
     configure_ssh_github_443(ctx)
 
     if ctx.cargo_bin.is_dir():

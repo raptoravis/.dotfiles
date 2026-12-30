@@ -24,10 +24,11 @@ from .common_steps import (
     install_rust_toolchain,
     install_uv_and_tools,
 )
-from .context import InstallContext
+from .context import LOCAL_PROXY_URLS, InstallContext
 from .desktop_apps import restore_apps
 from .native_installers import install_go_tool
 from .shell import (
+    apt_get_command,
     cmd_exists,
     http_download,
     http_get_text,
@@ -98,9 +99,13 @@ _BASHRC_PROXY_START = '# >>> dotfiles proxy >>>'
 _BASHRC_PROXY_END = '# <<< dotfiles proxy <<<'
 _BASHRC_PROXY_BLOCK = """
 # >>> dotfiles proxy >>>
-# Clash proxy — only exported when 127.0.0.1:7890 is reachable; otherwise clean stale values.
-if (exec 3<>/dev/tcp/127.0.0.1/7890) 2>/dev/null; then
-  export PROXY_URL="http://127.0.0.1:7890"
+# Clash and Clash Verge Rev mixed ports.
+for _dotfiles_proxy_port in 7890 7897; do
+  if (exec 3<>/dev/tcp/127.0.0.1/$_dotfiles_proxy_port) 2>/dev/null; then break; fi
+  _dotfiles_proxy_port=
+done
+if [[ -n $_dotfiles_proxy_port ]]; then
+  export PROXY_URL="http://127.0.0.1:$_dotfiles_proxy_port"
   export http_proxy="$PROXY_URL" https_proxy="$PROXY_URL" all_proxy="$PROXY_URL"
   export HTTP_PROXY="$PROXY_URL" HTTPS_PROXY="$PROXY_URL" ALL_PROXY="$PROXY_URL"
   export GLOBAL_AGENT_HTTP_PROXY="$PROXY_URL" GLOBAL_AGENT_HTTPS_PROXY="$PROXY_URL"
@@ -109,10 +114,11 @@ if (exec 3<>/dev/tcp/127.0.0.1/7890) 2>/dev/null; then
 else
   for _v in http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY \\
             GLOBAL_AGENT_HTTP_PROXY GLOBAL_AGENT_HTTPS_PROXY; do
-    case "${!_v:-}" in *127.0.0.1:7890*) unset "$_v" ;; esac
+    case "${!_v:-}" in http://127.0.0.1:789[07]) unset "$_v" ;; esac
   done
   unset _v GLOBAL_AGENT_NO_PROXY NODE_USE_ENV_PROXY
 fi
+unset _dotfiles_proxy_port
 # <<< dotfiles proxy <<<
 """
 
@@ -123,12 +129,13 @@ def _patch_bashrc_proxy_block(ctx: InstallContext) -> None:
         return
     content = bashrc.read_text(encoding='utf-8', errors='replace')
     if _BASHRC_PROXY_START in content:
-        broken_line = '  exec 3>&- 3<&- 2>/dev/null || true\n'
         start_idx = content.find(_BASHRC_PROXY_START)
         end_idx = content.find(_BASHRC_PROXY_END, start_idx)
-        if broken_line in content and end_idx != -1:
-            section = content[start_idx:end_idx].replace(broken_line, '')
-            bashrc.write_text(content[:start_idx] + section + content[end_idx:], encoding='utf-8')
+        if end_idx != -1:
+            end_idx += len(_BASHRC_PROXY_END)
+            updated = content[:start_idx] + _BASHRC_PROXY_BLOCK.strip() + content[end_idx:]
+            if updated != content:
+                bashrc.write_text(updated, encoding='utf-8')
         return
     if 'mirrors common/zsh/.zshenv' in content:
         ctx.log('替换 ~/.bashrc 里的旧代理块（静态 exports）')  # noqa: RUF001
@@ -150,9 +157,12 @@ def _patch_bashrc_proxy_block(ctx: InstallContext) -> None:
 
 
 def _configure_proxy_and_bashrc(ctx: InstallContext) -> bool:
+    if not ctx.proxy_url:
+        # Explicit direct access or an inherited session proxy. Leave bashrc alone.
+        return False
     reachable = is_proxy_reachable(ctx.proxy_url)
     if reachable:
-        ctx.log('检测到 7890 代理 — 设置全局 http(s)_proxy')
+        ctx.log('检测到可用代理 — 设置 http(s)_proxy')
         for key in _PROXY_ENV_KEYS:
             ctx.env[key] = ctx.proxy_url
         for key in ('no_proxy', 'NO_PROXY', 'GLOBAL_AGENT_NO_PROXY'):
@@ -160,7 +170,7 @@ def _configure_proxy_and_bashrc(ctx: InstallContext) -> bool:
         ctx.env['NODE_USE_ENV_PROXY'] = '1'
     else:
         for key in _PROXY_ENV_KEYS:
-            if '127.0.0.1:7890' in ctx.env.get(key, ''):
+            if ctx.env.get(key) in LOCAL_PROXY_URLS:
                 ctx.env.pop(key, None)
         if ctx.env.get('NODE_USE_ENV_PROXY') == '1':
             ctx.env.pop('NODE_USE_ENV_PROXY', None)
@@ -168,13 +178,13 @@ def _configure_proxy_and_bashrc(ctx: InstallContext) -> bool:
             mode_res = run_cmd(['wslinfo', '--networking-mode'], ctx)
             net_mode = mode_res.stdout.strip() if mode_res.ok and mode_res.stdout.strip() else 'unknown'
             ctx.warn(
-                f'未检测到 7890 代理（WSL 网络模式: {net_mode}，127.0.0.1 不是 Windows 宿主）— 已清除继承的代理变量，直连出网'  # noqa: RUF001
+                f'未检测到可用代理（WSL 网络模式: {net_mode}），请检查宿主代理地址和端口'  # noqa: RUF001
             )
             ctx.warn(
                 '  需要走代理时：Windows 侧 Clash 打开 Allow LAN 后改连宿主 IP，或让 .wslconfig 的 networkingMode=mirrored 生效'  # noqa: RUF001
             )
         else:
-            ctx.warn('未检测到 7890 代理（Clash 未运行？）— 已清除继承的代理变量，直连出网')  # noqa: RUF001
+            ctx.warn('未检测到可用代理，请检查 Clash 是否运行以及代理端口')  # noqa: RUF001
 
     _patch_bashrc_proxy_block(ctx)
     return reachable
@@ -184,7 +194,7 @@ def _sudo_write_file(ctx: InstallContext, path: Path, content: str) -> bool:
     return run_cmd(['sudo', 'tee', str(path)], ctx, input_text=content).ok
 
 
-def _configure_ubuntu_apt_mirror_and_proxy(ctx: InstallContext, proxy_reachable: bool) -> None:
+def _configure_ubuntu_apt_mirror(ctx: InstallContext) -> None:
     os_release = Path('/etc/os-release')
     if os_release.is_file():
         text = os_release.read_text(encoding='utf-8', errors='replace')
@@ -229,19 +239,29 @@ def _configure_ubuntu_apt_mirror_and_proxy(ctx: InstallContext, proxy_reachable:
                         )
                     _sudo_write_file(ctx, sources, body)
 
+
+def _configure_ubuntu_apt_mirror_and_proxy(ctx: InstallContext, proxy_reachable: bool) -> None:
+    _configure_ubuntu_apt_mirror(ctx)
+    if not ctx.proxy_url:
+        # Session-only routes must not edit the machine's APT proxy file.
+        return
     proxy_conf = Path('/etc/apt/apt.conf.d/01proxy')
     existing_proxy = proxy_conf.read_text(encoding='utf-8', errors='replace') if proxy_conf.is_file() else ''
     if proxy_reachable:
         if ctx.proxy_url in existing_proxy:
-            ctx.log('apt 已走 7890 代理 — 跳过')
+            ctx.log('apt 已配置所选代理 — 跳过')
         else:
-            ctx.log('配置 apt 走 7890 代理')
+            ctx.log('配置 apt 使用所选代理')
             _sudo_write_file(
                 ctx, proxy_conf, f'Acquire::http::Proxy "{ctx.proxy_url}";\nAcquire::https::Proxy "{ctx.proxy_url}";\n'
             )
-    elif ctx.proxy_url and ctx.proxy_url in existing_proxy:
+    elif ctx.proxy_url in existing_proxy:
         ctx.log(f'清除失效的 apt 代理配置 ({proxy_conf})')
         run_cmd(['sudo', 'rm', '-f', str(proxy_conf)], ctx)
+
+
+def _sudo_apt(ctx: InstallContext, *args: str) -> list[str]:
+    return ['sudo', 'env', 'DEBIAN_FRONTEND=noninteractive', *apt_get_command(ctx), *args]
 
 
 def _install_apt_base_packages(ctx: InstallContext) -> bool:
@@ -253,7 +273,7 @@ def _install_apt_base_packages(ctx: InstallContext) -> bool:
     if missing:
         ctx.log('Updating apt and installing missing base packages')
         for args in (['update', '-qq'], ['install', '-y', '-qq', *missing]):
-            result = run_cmd(['sudo', 'env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', *args], ctx, capture=False)
+            result = run_cmd(_sudo_apt(ctx, *args), ctx, capture=False)
             if not result.ok:
                 ctx.sudo_unavailable = result.returncode in {1, 127}
                 ctx.err(f'Base package installation failed (apt-get {args[0]}, exit {result.returncode}).')
@@ -262,7 +282,7 @@ def _install_apt_base_packages(ctx: InstallContext) -> bool:
         ctx.log('apt base packages already installed — skipping (no sudo)')
 
     if ctx.platform.is_wsl and not run_cmd(['dpkg', '-s', 'wslu'], ctx).ok:
-        run_cmd(['sudo', 'env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', 'install', '-y', '-qq', 'wslu'], ctx)
+        run_cmd(_sudo_apt(ctx, 'install', '-y', '-qq', 'wslu'), ctx)
     return True
 
 
@@ -276,17 +296,16 @@ def _install_node24_linux(ctx: InstallContext) -> None:
         ctx.log(f'Installing Node.js 24.x via NodeSource (current major: {node_major or "none"})')
         try:
             script = http_get_text('https://deb.nodesource.com/setup_24.x', timeout=60, env=ctx.env)
+            if ctx.proxy_explicit and not ctx.proxy_url:
+                # The setup script also calls apt-get before we install nodejs.
+                script = 'apt-get() { command ' + ' '.join(apt_get_command(ctx)) + ' "$@"; }\n' + script
             run_cmd(
                 ['sudo', '--preserve-env=http_proxy,https_proxy,HTTP_PROXY,HTTPS_PROXY,no_proxy,NO_PROXY', 'bash', '-'],
                 ctx,
                 input_text=script,
                 capture=False,
             )
-            run_cmd(
-                ['sudo', 'env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', 'install', '-y', '-qq', 'nodejs'],
-                ctx,
-                capture=False,
-            )
+            run_cmd(_sudo_apt(ctx, 'install', '-y', '-qq', 'nodejs'), ctx, capture=False)
         except (OSError, urllib.error.URLError) as exc:
             ctx.warn(f'  NodeSource install failed: {exc}')
     else:
@@ -325,10 +344,8 @@ def _install_apt_repo_package(
                 tmp_key.unlink(missing_ok=True)
         run_cmd(['sudo', 'chmod', 'go+r', str(keyring_path)], ctx)
         _sudo_write_file(ctx, list_path, repo_line.rstrip('\n') + '\n')
-        run_cmd(['sudo', 'env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', 'update', '-qq'], ctx)
-        if not run_cmd(
-            ['sudo', 'env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', 'install', '-y', '-qq', pkg_name], ctx
-        ).ok:
+        run_cmd(_sudo_apt(ctx, 'update', '-qq'), ctx)
+        if not run_cmd(_sudo_apt(ctx, 'install', '-y', '-qq', pkg_name), ctx).ok:
             ctx.warn(f'  {pkg_name} install failed')
     except (OSError, urllib.error.URLError) as exc:
         ctx.warn(f'  {pkg_name} repo setup failed: {exc}')
@@ -350,7 +367,7 @@ def _install_apt_or_release(ctx: InstallContext, tool: str, url: str, member: st
         return
     if _apt_has_candidate(ctx, tool):
         ctx.log(f'Installing {tool} via apt')
-        if run_cmd(['sudo', 'env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', 'install', '-y', '-qq', tool], ctx).ok:
+        if run_cmd(_sudo_apt(ctx, 'install', '-y', '-qq', tool), ctx).ok:
             return
     if not url:
         ctx.warn(f'  No {tool} release fallback for {ctx.platform.arch}')

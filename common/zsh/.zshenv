@@ -29,17 +29,26 @@ export AUTOMATEDLAB_TELEMETRY_OPTOUT=1
 export POWERSHELL_TELEMETRY_OPTOUT=1
 
 # ---------------------------------------------------------------------------
-# Proxy (Clash / mihomo default port 7890)
-# Auto-enabled only while 7890 actually answers. macOS runs Clash on this Mac;
+# Proxy (Clash on 7890 or Clash Verge Rev on 7897)
+# Auto-enabled only while a port answers. macOS runs Clash on this Mac;
 # under WSL, 127.0.0.1 is the Windows host's loopback only with mirrored
 # networking (.wslconfig: networkingMode=mirrored). Under NAT — or with Clash
 # stopped — a forced 127.0.0.1:7890 proxy makes curl/go/npm/git fail with
 # "connection refused", so fall back to direct and drop any stale value this
 # file exported earlier. proxy_on / proxy_off (autoloaded) toggle at runtime.
 # ---------------------------------------------------------------------------
-export PROXY_URL="http://127.0.0.1:7890"
-if zmodload zsh/net/tcp 2>/dev/null && ztcp 127.0.0.1 7890 2>/dev/null; then
-  ztcp -c $REPLY 2>/dev/null
+_dotfiles_proxy_port=
+if zmodload zsh/net/tcp 2>/dev/null; then
+  for _dotfiles_proxy_port in 7890 7897; do
+    if ztcp 127.0.0.1 $_dotfiles_proxy_port 2>/dev/null; then
+      ztcp -c $REPLY 2>/dev/null
+      break
+    fi
+    _dotfiles_proxy_port=
+  done
+fi
+export PROXY_URL="http://127.0.0.1:${_dotfiles_proxy_port:-7890}"
+if [[ -n $_dotfiles_proxy_port ]]; then
   export http_proxy="$PROXY_URL"
   export https_proxy="$PROXY_URL"
   export all_proxy="$PROXY_URL"
@@ -59,7 +68,8 @@ else
   # Drop only the value this file sets; leave a proxy the caller configured.
   for _v in http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY \
             GLOBAL_AGENT_HTTP_PROXY GLOBAL_AGENT_HTTPS_PROXY; do
-    case "${(P)_v:-}" in *127.0.0.1:7890*) unset "$_v" ;; esac
+    case "${(P)_v:-}" in http://127.0.0.1:789[07]) unset "$_v" ;; esac
   done
   unset _v GLOBAL_AGENT_NO_PROXY NODE_USE_ENV_PROXY
 fi
+unset _dotfiles_proxy_port

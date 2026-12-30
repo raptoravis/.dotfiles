@@ -9,7 +9,7 @@ import urllib.error
 from pathlib import Path
 from urllib.parse import urlparse
 
-from .context import InstallContext
+from .context import LOCAL_PROXY_URLS, InstallContext
 from .shell import (
     cmd_exists,
     http_download,
@@ -305,21 +305,26 @@ def _gh_has_repo_https_auth(ctx: InstallContext) -> bool:
 
 
 def _sync_git_proxy(ctx: InstallContext, *, probe_proxy: bool, force_proxy: bool) -> None:
-    if force_proxy and ctx.proxy_url:
+    # Inherited proxies and explicit direct access apply only to this session.
+    if not ctx.proxy_url:
+        return
+    if force_proxy:
         _set_git_if_changed(ctx, 'http.proxy', ctx.proxy_url)
         _set_git_if_changed(ctx, 'https.proxy', ctx.proxy_url)
         return
     if not probe_proxy:
         return
-    if ctx.proxy_url and is_proxy_reachable(ctx.proxy_url):
+    if is_proxy_reachable(ctx.proxy_url):
         _set_git_if_changed(ctx, 'http.proxy', ctx.proxy_url)
         _set_git_if_changed(ctx, 'https.proxy', ctx.proxy_url)
         return
+    if ctx.proxy_url not in LOCAL_PROXY_URLS:
+        return
     for key in ('http.proxy', 'https.proxy'):
         cur = run_cmd(['git', 'config', '--global', '--get', key], ctx)
-        if cur.ok and '127.0.0.1:7890' in cur.stdout:
+        if cur.ok and cur.stdout.strip().rstrip('/') == ctx.proxy_url:
             run_cmd(['git', 'config', '--global', '--unset', key], ctx)
-            ctx.log(f'cleared git {key} (7890 proxy unreachable)')
+            ctx.log(f'cleared git {key} ({ctx.proxy_url} unreachable)')
 
 
 def configure_git_global(

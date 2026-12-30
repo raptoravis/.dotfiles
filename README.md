@@ -37,24 +37,37 @@ Both platforms converge on the same `common/` configs for the shell and dev tool
 
 ## How to Install
 
-### Quick install (no prerequisites)
+### Quick install on a new machine
 
-One-shot unified Python bootstrap (`install.py`, zero third-party Python dependencies) that auto-detects macOS, Linux/WSL2, or Windows and installs everything from scratch — package manager, Rust, cargo-make, all tools, oh-my-zsh, AI coding agents, and symlinks. Most steps run silently / non-interactively; ego lite requires GUI setup. Idempotent, safe to re-run.
+Copy or extract the **whole repository** to its permanent location, including `.dotter/` and `common/vendor/`.
+No preinstalled Git, Python or uv is required. From the repository root, run the command for your host.
 
-```bash
-git clone https://github.com/msetsma/.dotfiles.git ~/.dotfiles
-cd ~/.dotfiles
+| Host | Prepare and run the full installer | Prepare prerequisites only |
+| --- | --- | --- |
+| Windows 10/11 (PowerShell or cmd) | `.\bootstrap.cmd` | `.\bootstrap.cmd --prepare-only` |
+| macOS, Linux or WSL2 | `bash bootstrap.sh` | `bash bootstrap.sh --prepare-only` |
 
-# macOS / Linux / WSL2
-python3 install.py
-# WSL2 with a distinct hostname for dotter:
-python3 install.py --hostname my-wsl
+On Windows you can also double-click `bootstrap.cmd`. For WSL2, set up Windows first, run `wsl --install` if needed, then run `bash bootstrap.sh` in the Linux shell. You can add `--hostname my-wsl` there.
 
-# Windows host (PowerShell / cmd)
-python install.py
-```
+Bootstrap reuses uv and Python 3.10+ when available. Otherwise it verifies and installs the [pinned uv release](scripts/installer/bootstrap.sha256) under `~/.local/bin` and uses uv to install Python 3.13. It starts `install.py` with the resolved interpreter in the same session. Pass through installer options such as `--no-init` or `--desktop-apps-only --dry-run`. With `--prepare-only`, rerun the same command without that flag when ready for the full installation.
 
-On Windows, run `python install.py` on the host first, then `wsl --install`, then `python3 install.py` inside WSL2.
+`--desktop-apps-only --dry-run`, `--scan-desktop-apps` and `--uninstall-agents` skip network setup and dependency installation. They require an existing Python 3.10+ on PATH or discoverable by an installed uv. If Python is missing, run `--prepare-only` separately.
+
+### Network and Clash Verge
+
+Bootstrap uses a custom proxy from the environment for this session only. Otherwise it checks GitHub Releases through `127.0.0.1:7890`, then `127.0.0.1:7897` (Clash Verge Rev's default), then directly. It passes the working route to `install.py`. Direct mode overrides the installer's APT proxy settings for each command and leaves existing proxy files in place.
+
+If all automatic checks fail, bootstrap opens Clash Verge, installing the [bundled, SHA-256-verified client](common/vendor/README.md) if needed. **Import your own subscription and select a working node** in Clash. Bootstrap retries both local ports for up to five minutes and continues after a successful HTTPS check. No subscription is included.
+
+| Option on either platform | Effect |
+| --- | --- |
+| `--clash` | Require a local proxy on port 7890 or 7897, even when direct access works. |
+| `--proxy-url http://HOST:PORT` | Use an existing proxy for bootstrap and `install.py`. The full installer can persist this URL. Keep credentials out of it. |
+| `--proxy-url=` | Force direct access and skip proxy detection and Clash setup. |
+
+Bundled clients cover Windows x64, Apple Silicon and graphical Debian/Ubuntu x64. Linux may need APT access and sudo for curl or GUI dependencies. On WSL use the Windows proxy through mirrored networking or pass its reachable host address. On headless machines or other architectures, provide an existing proxy if needed. Only the Clash installer is bundled. Missing uv and Python still require network access.
+
+You can still run `python install.py` on Windows or `python3 install.py` on Unix directly with an existing Python installation.
 
 The macOS and Windows flows also install [ego lite](https://github.com/citrolabs/ego-lite), which provides `ego-browser`. Windows opens the official interactive installer; macOS runs the upstream installation script. Complete onboarding in the app (browser import is optional), then open a new terminal and run `ego-browser nodejs -e "console.log('ego-browser ready')"` and `ego-browser skill` to verify. On macOS, ensure `~/.local/bin` is on PATH. Linux has no native release; WSL users install the app on Windows and use the Windows CLI there.
 

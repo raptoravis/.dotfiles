@@ -278,6 +278,18 @@ def _env_delete_ci(env: dict[str, str], names: tuple[str, ...]) -> None:
         del env[key]
 
 
+def environment_proxy(env: dict[str, str]) -> str:
+    """Return the proxy already selected by the caller, in bootstrap priority order."""
+    return _env_get_ci(env, 'https_proxy') or _env_get_ci(env, 'http_proxy') or _env_get_ci(env, 'all_proxy')
+
+
+def apt_get_command(ctx: InstallContext) -> list[str]:
+    """Override persistent APT proxies for this invocation only when direct access was selected."""
+    if ctx.proxy_explicit and not ctx.proxy_url:
+        return ['apt-get', '-o', 'Acquire::http::Proxy=DIRECT', '-o', 'Acquire::https::Proxy=DIRECT']
+    return ['apt-get']
+
+
 def _apply_proxy_vars(env: dict[str, str], proxy_url: str, *, is_windows: bool) -> None:
     _env_delete_ci(env, (*_PROXY_CLEANUP_NAMES, *_NO_PROXY_ENV_NAMES))
     for name in _PROXY_ENV_NAMES:
@@ -308,7 +320,7 @@ def configure_session_proxy_env(
         _apply_proxy_vars(env, proxy_url, is_windows=is_windows)
         return True
 
-    existing = _env_get_ci(env, 'https_proxy') or _env_get_ci(env, 'http_proxy')
+    existing = environment_proxy(env)
     if existing and existing != proxy_url:
         # Preserve per-protocol endpoints while enabling Node/global-agent consumers too.
         env.setdefault('NODE_USE_ENV_PROXY', '1')

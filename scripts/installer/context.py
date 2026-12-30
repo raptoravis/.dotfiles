@@ -14,6 +14,7 @@ from pathlib import Path
 
 
 _WSL_VER_RE = re.compile(r'\d+\.\d+\.\d+(?:\.\d+)?')
+LOCAL_PROXY_URLS = ('http://127.0.0.1:7890', 'http://127.0.0.1:7897')
 
 
 @dataclass(frozen=True)
@@ -169,7 +170,7 @@ class InstallContext:
     platform: PlatformInfo
     home: Path = field(default_factory=Path.home)
     env: dict[str, str] = field(default_factory=lambda: dict(os.environ))
-    proxy_url: str = 'http://127.0.0.1:7890'
+    proxy_url: str = LOCAL_PROXY_URLS[0]
     skip_xcode: bool = False
     set_hostname: str = ''
     use_color: bool = field(default_factory=_supports_color)

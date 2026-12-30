@@ -16,7 +16,7 @@ description: 安装或补齐本仓库的 dotfiles 开发环境；先检查 Windo
 - 阅读 `scripts/installer/cli.py` 和目标平台的 `platform_windows.py`、`platform_mac.py` 或 `platform_linux.py`；按用户目标进一步检查 `agents.py`、`desktop_apps.py`、`Makefile.toml`、`Makefile.utils.toml`。安装范围与命令以当前代码为准。
 - 检查所选范围涉及的 Python、Git、包管理器、Cargo/cargo-make、Dotter、运行时和目标 CLI 是否可用；只检查与目标相关的版本与配置。区分未安装、已安装但不在 PATH、配置不完整和暂时无法验证。
 - 检查 `DOTFILES_DIR`、`.dotter/local.toml`、相关主机配置及映射目标的文件/链接冲突。读取所需配置，避免输出凭据或整个环境变量集合。
-- 检查网络与代理是否适用。安装器默认代理为 `http://127.0.0.1:7890`；不能假设该端口可用，直连用 `--proxy-url ""`，其他地址使用用户确定的值。
+- 检查网络与代理是否适用。安装器可依次探测本机 `7890` 和 `7897` 端口。直连用 `--proxy-url=`，其他地址使用用户确定的值。
 
 给出简短缺口清单：已满足、待补齐、未知，以及推荐的安装范围与实际影响。检测不到的信息明确标为未知，不推断为缺失。
 
@@ -30,7 +30,9 @@ description: 安装或补齐本仓库的 dotfiles 开发环境；先检查 Windo
 
 ## 选择现有入口并执行
 
-以下命令均从仓库根目录运行。Windows 使用 `python`，macOS/Linux/WSL 使用 `python3`；先用 `install.py --help` 核实当前参数。
+以下命令均从仓库根目录运行。安装需要补齐 Python 或 uv 时，Windows 用 `.\bootstrap.cmd --prepare-only`，macOS/Linux/WSL 用 `bash bootstrap.sh --prepare-only`。脚本会在需要时安装或打开随仓 Clash Verge，首次使用请用户在客户端导入订阅。可用 `--clash` 要求本机代理、`--proxy-url URL` 指定代理，或用 `--proxy-url=` 直连。去掉 `--prepare-only` 会继续运行 `install.py`，按已确认的范围传入对应参数。
+
+预览、扫描和卸载使用已有的 Python 3.10+。这些模式不需要预装 uv，引导脚本也不会自动安装依赖或启动 Clash。已有 Python 时，Windows 使用 `python`，macOS/Linux/WSL 使用 `python3`。先用 `install.py --help` 核实当前参数。
 
 | 已对齐的目标 | 入口 |
 | --- | --- |

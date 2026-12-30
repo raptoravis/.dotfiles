@@ -233,11 +233,11 @@ function pved {
 }
 
 # ---------------------------------------------------------------------------
-# Proxy (Clash / mihomo default port 7890)
+# Keep the endpoint selected by bootstrap, including Clash Verge Rev on 7897.
 # Comment out `proxy_on` below to disable auto-enable; use proxy_on / proxy_off
 # to toggle at runtime.
 # ---------------------------------------------------------------------------
-$env:PROXY_URL = 'http://127.0.0.1:7890'
+$env:PROXY_URL = if ($env:HTTPS_PROXY) { $env:HTTPS_PROXY } else { 'http://127.0.0.1:7890' }
 
 function proxy_on {
     $env:HTTP_PROXY  = $env:PROXY_URL
@@ -249,7 +249,7 @@ function proxy_off {
     Remove-Item Env:HTTP_PROXY, Env:HTTPS_PROXY, Env:ALL_PROXY -ErrorAction SilentlyContinue
 }
 
-proxy_on
+if (!$env:HTTPS_PROXY -and !$env:HTTP_PROXY -and !$env:ALL_PROXY) { proxy_on }
 
 # ---------------------------------------------------------------------------
 # uv (Python) — China mirrors

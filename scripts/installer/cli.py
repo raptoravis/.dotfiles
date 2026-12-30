@@ -8,12 +8,12 @@ import sys
 from pathlib import Path
 
 from .agents import install_ai_clis_only, install_cua, uninstall_agents
-from .context import InstallContext, detect_platform
+from .context import LOCAL_PROXY_URLS, InstallContext, detect_platform
 from .desktop_apps import restore_apps, scan_apps
 from .platform_linux import run_linux_install
 from .platform_mac import run_mac_install
 from .platform_windows import run_windows_install
-from .shell import configure_session_proxy_env
+from .shell import configure_session_proxy_env, environment_proxy
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -64,7 +64,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help='Path to dotfiles repository checkout (defaults to DOTFILES_DIR env var or repo root).',
     )
     parser.add_argument(
-        '--proxy-url', default=None, help='Proxy URL (default: http://127.0.0.1:7890; pass "" to disable).'
+        '--proxy-url', default=None, help='Proxy URL (default: try localhost ports 7890 then 7897; pass "" to disable).'
     )
     parser.add_argument(
         '--skip-xcode', action='store_true', help='macOS only: skip Xcode Command Line Tools installation check.'
@@ -115,6 +115,20 @@ def _validate_desktop_args(args: argparse.Namespace, parser: argparse.ArgumentPa
         parser.error('Windows desktop app restore requires native Windows')
 
 
+def _configure_proxy(arg_value: str | None, env: dict[str, str], *, is_windows: bool) -> str:
+    """Keep custom inherited proxies session-only, out of Git, APT and user settings."""
+    if arg_value is not None:
+        candidates = (arg_value,)
+    elif environment_proxy(env) not in ('', LOCAL_PROXY_URLS[0]):
+        candidates = ('',)
+    else:
+        candidates = LOCAL_PROXY_URLS
+    for url in candidates:
+        if configure_session_proxy_env(env, url, explicit=arg_value is not None, is_windows=is_windows):
+            return url
+    return candidates[0]
+
+
 def main(argv: list[str] | None = None, *, repo_root: Path | None = None) -> int:
     """Run the unified dotfiles installer CLI."""
     parser = _build_parser()
@@ -138,11 +152,9 @@ def main(argv: list[str] | None = None, *, repo_root: Path | None = None) -> int
             print(f'[err] {exc}', file=sys.stderr)
             return 1
 
-    proxy_url = 'http://127.0.0.1:7890' if args.proxy_url is None else args.proxy_url
-    if not args.uninstall_agents and not args.scan_desktop_apps:
-        configure_session_proxy_env(
-            env, proxy_url, explicit=args.proxy_url is not None, is_windows=plat.is_windows
-        )
+    proxy_url = args.proxy_url or ''
+    if not (args.uninstall_agents or args.scan_desktop_apps or args.dry_run):
+        proxy_url = _configure_proxy(args.proxy_url, env, is_windows=plat.is_windows)
     skip_xcode = args.skip_xcode or env.get('SKIP_XCODE') == '1'
     set_hostname = args.hostname or env.get('SET_HOSTNAME', '')
 
