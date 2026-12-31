@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import zipfile
 from pathlib import Path
 
@@ -921,3 +922,93 @@ def test_link_yunxing_skills_links_agy_dir_on_all_platforms(
         }
     else:
         assert not skills_json.exists()
+
+
+@pytest.mark.parametrize('os_name', ['windows', 'mac', 'linux'])
+def test_briarforge_skills_rerun_preserves_custom_skills(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, os_name: str
+) -> None:
+    """Reruns keep custom skills and manifests while exposing only the three selected skill bundles."""
+    ctx = _make_ctx(tmp_path, os_name=os_name)
+    ctx.env.update({
+        key: str(tmp_path / key)
+        for key in ('CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'DSH_HOME')
+    })
+    source = ctx.xdg_data_home / 'briarforge-skills'
+    names = ('design-principles', 'project-goals', 'empirical-research')
+    for name in (*names, 'unselected-skill'):
+        skill = source / name
+        (skill / 'references').mkdir(parents=True)
+        (skill / 'SKILL.md').write_text(name, encoding='utf-8')
+        (skill / 'references' / 'guide.md').write_text(f'{name} guide', encoding='utf-8')
+
+    destinations = (
+        ctx.claude_config_dir / 'skills',
+        ctx.codex_home / 'skills',
+        ctx.home / '.grok' / 'skills',
+        ctx.xdg_config_home / 'opencode' / 'skills',
+        ctx.dsh_home / 'skills',
+        ctx.home / '.pi' / 'agent' / 'skills',
+        ctx.home / '.omp' / 'agent' / 'skills',
+        ctx.home / '.gemini' / 'config' / 'skills',
+    )
+    custom = destinations[-1] / 'design-principles'
+    custom.mkdir(parents=True)
+    (custom / 'SKILL.md').write_text('custom skill', encoding='utf-8')
+    skills_json = custom.parent.parent / 'skills.json'
+    manifest = {'inherits': [{'path': '~/shared.json'}], 'entries': [{'path': '~/custom'}]}
+    skills_json.write_text(json.dumps(manifest), encoding='utf-8')
+    link_skill = agents.ensure_skill_link
+
+    def host_link(target: Path, link: Path, **_kwargs: object) -> bool:
+        return link_skill(target, link, ctx=ctx, windows=os.name == 'nt')
+
+    monkeypatch.setattr(agents, 'cmd_exists', lambda *_: True)
+    monkeypatch.setattr(agents, 'refresh_checkout', lambda *_args, **_kwargs: True)
+    monkeypatch.setattr(agents, 'ensure_skill_link', host_link)
+    agents._install_briarforge_skills(ctx)
+    first_manifest = skills_json.read_bytes()
+    first_mtime = (destinations[0] / names[0]).lstat().st_mtime_ns
+    (source / 'project-goals' / 'SKILL.md').write_text('updated goals', encoding='utf-8')
+    agents._install_briarforge_skills(ctx)
+
+    assert (destinations[0] / names[0]).lstat().st_mtime_ns == first_mtime
+    assert skills_json.read_bytes() == first_manifest
+    for destination in destinations:
+        assert {path.name for path in destination.iterdir()} == set(names)
+        for name in names:
+            skill = destination / name
+            if skill == custom:
+                assert (skill / 'SKILL.md').read_text(encoding='utf-8') == 'custom skill'
+            else:
+                expected = 'updated goals' if name == 'project-goals' else name
+                assert (skill / 'SKILL.md').read_text(encoding='utf-8') == expected
+                assert (skill / 'references' / 'guide.md').read_text(encoding='utf-8') == f'{name} guide'
+    if os_name == 'windows':
+        manifest['entries'].extend({'path': str(custom.parent / name)} for name in names[1:])
+    assert json.loads(first_manifest) == manifest
+
+
+@pytest.mark.parametrize('failure', ['missing_git', 'checkout_failed', 'missing_skill'])
+def test_briarforge_skills_unavailable_sources(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], failure: str
+) -> None:
+    """Never install from a failed refresh or create dangling links for missing skill definitions."""
+    ctx = _make_ctx(tmp_path, os_name='windows' if os.name == 'nt' else 'linux')
+    source = ctx.xdg_data_home / 'briarforge-skills'
+    for name in ('design-principles', 'empirical-research'):
+        skill = source / name
+        skill.mkdir(parents=True)
+        (skill / 'SKILL.md').write_text(name, encoding='utf-8')
+    monkeypatch.setattr(agents, 'cmd_exists', lambda *_: failure != 'missing_git')
+    monkeypatch.setattr(agents, 'refresh_checkout', lambda *_args, **_kwargs: failure != 'checkout_failed')
+    agents._install_briarforge_skills(ctx)
+
+    assert not (ctx.codex_home / 'skills' / 'project-goals').exists()
+    if failure == 'missing_skill':
+        assert (ctx.codex_home / 'skills' / 'empirical-research' / 'SKILL.md').read_text(
+            encoding='utf-8'
+        ) == 'empirical-research'
+    else:
+        assert not (ctx.codex_home / 'skills').exists()
+    assert '[warn]' in capsys.readouterr().out

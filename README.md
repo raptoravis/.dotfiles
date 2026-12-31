@@ -73,6 +73,12 @@ The macOS and Windows flows also install [ego lite](https://github.com/citrolabs
 
 Override the dotfiles location with `--dotfiles-dir ...` (or `DOTFILES_DIR=...`).
 
+### Shared coding-agent skills
+
+Full bootstrap and `python install.py --ai-clis-only` (`python3` on macOS/Linux/WSL) install `design-principles`, `project-goals`, and `empirical-research` from [BriarForge/skills](https://github.com/BriarForge/skills). They are linked into Claude Code, Codex, Grok, OpenCode, DeepSeek Harness, Pi, omp, and Antigravity's global skill folders. Antigravity uses `~/.gemini/config/skills/`, shared by its App, CLI, and IDE.
+
+Rerunning setup fast-forwards the shared checkout and reuses the links. Existing ordinary files and directories are preserved with a warning; resolve those collisions manually to use the managed skills. Git and access to GitHub are required. Restart open agents or reload their skills after installation.
+
 ### Desktop apps
 
 Running `python3 install.py` (or `python install.py` on Windows) enables desktop app restoration by default and installs compatible apps from the [shared Windows, macOS and Linux catalog](common/desktop-apps.json) after bootstrap (pass `--no-init` to skip catalogued desktop apps). The installer skips unavailable targets and apps it detects locally.

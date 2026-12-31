@@ -52,6 +52,7 @@ DSH_BUNDLES: tuple[str, ...] = (
 )
 DSH_WEB_EXTRA: tuple[str, ...] = ('dshmarket', 'dsh-context')
 RETIRED_DSH_BOTS: tuple[str, ...] = ('ds-bot', 'dsh-bot')
+BRIARFORGE_SKILLS: tuple[str, ...] = ('design-principles', 'project-goals', 'empirical-research')
 
 _DSH_REJECTION_RE = re.compile(r'installation rejected', re.IGNORECASE)
 _DSH_FAILURE_RE = re.compile(
@@ -127,7 +128,7 @@ def _install_codex(ctx: InstallContext) -> None:
 
 
 def install_ai_clis_only(ctx: InstallContext) -> None:
-    """Install/update AI coding CLIs only (used by `cargo make install-ai-clis`)."""
+    """Install/update AI coding CLIs and shared skills (used by `cargo make install-ai-clis`)."""
     install_claude_native(ctx)
     if ctx.platform.is_windows:
         install_opencode_windows(ctx)
@@ -142,6 +143,7 @@ def install_ai_clis_only(ctx: InstallContext) -> None:
         install_grok_native(ctx)
     install_omp_native(ctx)
     install_agy(ctx)
+    _install_briarforge_skills(ctx)
 
 
 # ---------------------------------------------------------------------------
@@ -830,8 +832,44 @@ def install_grok_yunxing_plugin(ctx: InstallContext) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Skills: yunxing, herdr, ego-browser
+# Skills: BriarForge, yunxing, herdr, ego-browser
 # ---------------------------------------------------------------------------
+
+
+def _install_briarforge_skills(ctx: InstallContext) -> None:
+    """Refresh the shared checkout and link only the selected skills into agent skill directories."""
+    if not cmd_exists('git', ctx):
+        ctx.warn('git not on PATH -- skipping BriarForge agent skills')
+        return
+    ctx.log('Installing BriarForge agent skills: ' + ', '.join(BRIARFORGE_SKILLS))
+    source = ctx.xdg_data_home / 'briarforge-skills'
+    if not refresh_checkout('https://github.com/BriarForge/skills.git', source, ctx=ctx):
+        ctx.warn('BriarForge checkout unavailable -- skipping skill links')
+        return
+
+    agy_dest = ctx.home / '.gemini' / 'config' / 'skills'
+    destinations = (
+        ctx.claude_config_dir / 'skills',
+        ctx.codex_home / 'skills',
+        ctx.home / '.grok' / 'skills',
+        ctx.xdg_config_home / 'opencode' / 'skills',
+        ctx.dsh_home / 'skills',
+        ctx.home / '.pi' / 'agent' / 'skills',
+        ctx.home / '.omp' / 'agent' / 'skills',
+        agy_dest,
+    )
+    agy_entries: list[str] = []
+    for name in BRIARFORGE_SKILLS:
+        skill_dir = source / name
+        if not (skill_dir / 'SKILL.md').is_file():
+            ctx.warn(f'BriarForge skill missing SKILL.md -- skipping {name}')
+            continue
+        for destination in destinations:
+            link = destination / name
+            if ensure_skill_link(skill_dir, link, ctx=ctx) and destination == agy_dest:
+                agy_entries.append(str(link))
+    if ctx.platform.is_windows and agy_entries:
+        register_agy_skill_entries(agy_entries, agy_dest.parent / 'skills.json', ctx=ctx)
 
 
 def _link_yunxing_skills(ctx: InstallContext, yunxing_src: Path) -> None:
@@ -958,6 +996,7 @@ def install_all_agent_ecosystem(ctx: InstallContext, *, desktop_dsh_command: str
 
     _link_yunxing_skills(ctx, yunxing_src)
     _install_herdr_skills(ctx)
+    _install_briarforge_skills(ctx)
 
 
 # ---------------------------------------------------------------------------

@@ -35,7 +35,7 @@ dependencies = [
 ]
 
 [tasks.install-ai-clis]
-description = "Install AI coding tools with native installers and npm"
+description = "Install AI coding tools and shared skills with native installers and npm"
 windows_alias = "install-ai-clis-windows"
 script = ["python3 install.py --ai-clis-only"]
 

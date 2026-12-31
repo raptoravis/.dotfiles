@@ -6,7 +6,7 @@ Usage:
     python install.py --no-init               # bootstrap only; skip catalogued desktop apps
     python3 install.py --desktop-apps-only    # restore desktop apps only (supports --app / --dry-run / --download-only)
     python3 install.py --uninstallagents      # uninstall all AI agent CLIs & configs
-    python3 install.py --ai-clis-only         # AI coding CLIs only (cargo make)
+    python3 install.py --ai-clis-only         # AI coding CLIs and shared skills (cargo make)
     python install.py --cua-only              # install Cua and connect cua-driver to installed agents
     python3 install.py --rustdesk-only        # install RustDesk without bootstrapping
     python3 install.py --hostname my-wsl      # optional WSL hostname

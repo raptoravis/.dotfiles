@@ -36,7 +36,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         '--ai-clis-only',
         action='store_true',
-        help='Install/update AI coding CLIs only (entry point used by `cargo make install-ai-clis`).',
+        help='Install/update AI coding CLIs and shared skills (entry point used by `cargo make install-ai-clis`).',
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
